@@ -219,7 +219,7 @@ export function ProjectWorkflowPanel({
             const date = editingDate ?? stageDeadline(project, editingStage);
             void change(() => api.setStageDeadline(project.id, editingStage, date || null), "Stage deadline saved");
           }}>
-            <h3 className="text-sm font-semibold">{stageLabel(editingStage)} deadline</h3>
+            <h3 className="text-sm font-semibold">Stage deadline</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="deadline-stage">Stage</Label>
