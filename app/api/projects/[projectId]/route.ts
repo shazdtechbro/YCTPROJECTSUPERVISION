@@ -1,4 +1,4 @@
-import { isProjectStage, stageDeadline, stageLabel } from "@/lib/project-stages";
+import { activeStageDeadline, isProjectStage, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
 import { isCalendarDate } from "@/lib/dates";
 import { NextResponse, type NextRequest } from "next/server";
@@ -286,8 +286,11 @@ export async function PATCH(
       if (!input || !isProjectStage(input.stage) || (input.date !== null && !isCalendarDate(input.date))) {
         return NextResponse.json({ error: "Choose a stage and enter a valid deadline." }, { status: 400 });
       }
-      if (project.finalApproved || (project.extensionStatus === "pending" && project.extensionStage === input.stage)) {
-        return NextResponse.json({ error: "This deadline cannot be changed while an extension is pending or after final approval." }, { status: 409 });
+      if (!stageNeedsSubmission(project, input.stage)) {
+        return NextResponse.json({ error: "This stage does not currently need a submission." }, { status: 409 });
+      }
+      if (project.extensionStatus === "pending" && project.extensionStage === input.stage) {
+        return NextResponse.json({ error: "Decide the pending extension request before changing this deadline." }, { status: 409 });
       }
       const label = stageLabel(input.stage);
       batch.set(projectRef, {
@@ -307,7 +310,7 @@ export async function PATCH(
     if ("extensionRequestedUntil" in body) {
       const stage = body.extensionStage;
       const reason = typeof body.extensionReason === "string" ? body.extensionReason.trim() : "";
-      const deadline = isProjectStage(stage) ? stageDeadline(project, stage) : null;
+      const deadline = isProjectStage(stage) ? activeStageDeadline(project, stage) : null;
       if (!isStudent || !isProjectStage(stage) || !deadline || !reason || reason.length > 2000) {
         return NextResponse.json({ error: "Choose a stage with a supervisor-set deadline and provide a reason." }, { status: 400 });
       }
@@ -391,6 +394,9 @@ export async function PATCH(
           ? body.extensionDecisionNote.trim().slice(0, 2000)
           : "";
       const decision = body.extensionStatus as "approved" | "declined";
+      if (decision === "approved" && (project.finalApproved || (project.extensionStage && !activeStageDeadline(project, project.extensionStage)))) {
+        return NextResponse.json({ error: "This stage no longer needs an extension. You can decline the request to close it." }, { status: 409 });
+      }
       batch.set(
         projectRef,
         {

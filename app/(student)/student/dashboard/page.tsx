@@ -15,7 +15,7 @@ import { StatCardsSkeleton } from "@/components/shared/skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
-import { currentStage, PROJECT_STAGES, stageDeadline, stageLabel } from "@/lib/project-stages";
+import { activeStageDeadline, currentStage, PROJECT_STAGES, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 import { ProjectRequestForm } from "@/components/student/project-request-form";
 import { ProjectActivityLog } from "@/components/shared/project-activity-log";
@@ -72,8 +72,9 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
       return submission.status === "changes_requested";
     });
   }, [project.id, project.updatedAt]);
-  const deadlines = PROJECT_STAGES.flatMap((key) => {
-    const date = stageDeadline(project, key);
+  const openStages = PROJECT_STAGES.filter((stage) => stageNeedsSubmission(project, stage));
+  const deadlines = openStages.flatMap((key) => {
+    const date = activeStageDeadline(project, key);
     return date ? [{ key, date, title: stageLabel(key) }] : [];
   }).sort((a, b) => a.date.localeCompare(b.date));
 
@@ -100,7 +101,9 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
           ) : project.topicStatus === "declined" ? (
             <p><strong>Your topic needs changes.</strong> Open My project, read your supervisor’s feedback, and send a revised topic.</p>
           ) : <p>{project.milestoneReason}</p>}
-          {project.extensionStatus === "pending" && <p>Your extension request is awaiting a decision.</p>}
+          {project.extensionStatus === "pending" &&
+            (!project.extensionStage || activeStageDeadline(project, project.extensionStage)) &&
+            !project.finalApproved && <p>Your extension request is awaiting a decision.</p>}
           {project.topicStatus === "declined" && <Link className="text-primary underline" href={href}>Revise your project topic</Link>}
           {feedback.error && <button type="button" className="text-primary underline" onClick={feedback.retry}>Retry loading revision alerts</button>}
           {feedback.data?.map((submission) => (
@@ -111,16 +114,16 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
           ))}
         </CardContent>
       </Card>
-      <Card>
+      {openStages.length > 0 && <Card>
         <CardHeader><CardTitle>Stage deadlines</CardTitle></CardHeader>
         <CardContent className="text-sm">
           {deadlines.length > 0 ? (
             <ul className="space-y-2">
               {deadlines.map(({ key, date, title }) => <li className="flex flex-wrap justify-between gap-2" key={key}><span>{title}</span><time dateTime={date}>{formatDate(date)}</time></li>)}
             </ul>
-          ) : <p className="text-muted-foreground">Ask your supervisor to set deadlines for your proposal and chapters. The dates will appear here.</p>}
+          ) : <p className="text-muted-foreground">No deadlines have been set for stages you still need to submit.</p>}
         </CardContent>
-      </Card>
+      </Card>}
       <div className="lg:col-span-2"><ProjectActivityLog projectId={project.id} title="Recent activity" limit={5} /></div>
     </div>
   );

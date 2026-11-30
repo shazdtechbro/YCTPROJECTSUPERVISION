@@ -559,6 +559,32 @@ test("extension requires an assigned stage deadline and a nonempty reason", asyn
   assert.equal((await patch("More time")).status, 200);
 });
 
+test("submitted and approved stages stop surfacing deadlines without erasing them", async () => {
+  const { activeStageDeadline, currentStage, stageNeedsSubmission } = require("../lib/project-stages.ts");
+  const project = db.data.get("projects/p");
+  const deadline = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const requested = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  project.proposalStatus = "approved";
+  project.stageDeadlines = { proposal: deadline, chapter1: deadline };
+  project.chapterStatuses = ["in_review", "not_started", "not_started", "not_started", "not_started"];
+  const request = () => routes.patch.PATCH(req({ extensionStage: "chapter1", extensionReason: "More time", extensionRequestedUntil: requested }), params);
+  assert.equal(activeStageDeadline(project, "proposal"), null);
+  assert.equal(currentStage(project).deadline, null);
+  assert.equal((await request()).status, 400);
+  project.chapterStatuses[0] = "changes_requested";
+  assert.equal(currentStage(project).deadline, deadline);
+  assert.equal((await request()).status, 200);
+  const updated = db.data.get("projects/p");
+  updated.chapterStatuses = Array(5).fill("approved");
+  delete updated.proposalStatus;
+  assert.equal(stageNeedsSubmission(updated, "proposal"), false);
+  assert.equal(activeStageDeadline(updated, "chapter1"), null);
+  user = supervisor();
+  assert.equal((await routes.patch.PATCH(req({ extensionStatus: "approved" }), params)).status, 409);
+  assert.equal((await routes.patch.PATCH(req({ extensionStatus: "declined" }), params)).status, 200);
+  assert.equal(db.data.get("projects/p").stageDeadlines.chapter1, deadline);
+});
+
 test("only the project lead can add and remove departmental partners", async () => {
   const p = db.data.get("projects/p");
   p.memberIds = ["lead"];
