@@ -15,6 +15,7 @@ import { SubmissionList } from "./submission-list";
 import { FeedbackPanel } from "./feedback-panel";
 import { currentStage } from "@/lib/project-stages";
 import { ProposalDateControl } from "./proposal-date-control";
+import { ProjectDefenceDate } from "./project-defence-date";
 import { ProjectWorkflowPanel } from "./project-workflow-panel";
 import {
   Tabs,
@@ -177,6 +178,7 @@ function Inner({
                     )}
                   </CardContent>
                 </Card>
+                <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
                 <ProjectWorkflowPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
                 </div>
               </TabsContent>

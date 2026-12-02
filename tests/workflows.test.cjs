@@ -844,7 +844,26 @@ test("official defence uses Lagos time and recalculates chapter targets when the
     finalApproved: false, now };
   assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon }).status, "behind");
   assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: later }).status, "on_track");
+  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon, defenseDate: "2027-03-12" }).status, "on_track");
 });
+
+test("assigned supervisor can set or clear a project defence date after final approval", async () => {
+  const change = (defenseDate) => routes.patch.PATCH(req({ defenseDate }), params);
+  const project = db.data.get("projects/p");
+  project.finalApproved = true;
+  project.status = "approved";
+  assert.equal((await change("2027-02-15")).status, 403);
+  user = { ...supervisor(), uid: "other" };
+  assert.equal((await change("2027-02-15")).status, 403);
+  user = supervisor();
+  assert.equal((await change("2027-02-30")).status, 400);
+  assert.equal((await change("2027-02-15")).status, 200);
+  assert.equal(db.data.get("projects/p").defenseDate, "2027-02-15");
+  assert.deepEqual(await (await routes.defence.GET()).json(), { schedule: null });
+  assert.equal((await change(null)).status, 200);
+  assert.equal(db.data.get("projects/p").defenseDate, null);
+});
+
 test("PDF highlights are validated, tied to the version and editable only by their author", async () => {
   const version = "projects/p/submissions/s";
   db.data.set(version, { fileName: "chapter.pdf", commentCount: 0 });
@@ -863,4 +882,12 @@ test("PDF highlights are validated, tied to the version and editable only by the
   assert.equal((await routes.comments.PATCH(req(patch), params)).status, 200);
   assert.deepEqual(db.data.get(ref).mark, { ...mark, colour: "blue" });
   assert.equal(db.data.get(ref).body, "Add one example.");
+  const { PDF_COLOURS, highlightColour, isPdfMark } = require("../lib/pdf-mark.ts");
+  assert.deepEqual(PDF_COLOURS, ["yellow", "green", "blue", "red", "orange", "purple", "teal"]);
+  const legacy = { ...mark, colour: "pink" };
+  assert.equal(isPdfMark(legacy), true);
+  assert.equal(highlightColour(legacy.colour), "red");
+  db.data.get(ref).mark = legacy;
+  assert.equal((await routes.comments.PATCH(req({ ...patch, colour: "red" }), params)).status, 200);
+  assert.equal(db.data.get(ref).mark.colour, "red");
 });

@@ -250,7 +250,13 @@ export function ProjectWorkflowPanel({
         </p>
       </section>
 
-      {role !== "hod" && (project.extensionStatus || (role === "student" && openStages.length > 0)) && (
+      {role === "student" && project.finalApproved && (
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
+          <h2 className="font-semibold">Deadline extension</h2>
+          <p className="mt-1 text-sm text-muted-foreground">No extension is needed. Your final project has been approved.</p>
+        </section>
+      )}
+      {role !== "hod" && !project.finalApproved && (project.extensionStatus || (role === "student" && openStages.length > 0)) && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
           <div>
             <h2 className="font-semibold">{project.extensionStatus === "pending" && project.extensionStage ? `${stageLabel(project.extensionStage)} deadline extension` : extensionStage ? `${stageLabel(extensionStage)} deadline extension` : "Deadline extension"}</h2>

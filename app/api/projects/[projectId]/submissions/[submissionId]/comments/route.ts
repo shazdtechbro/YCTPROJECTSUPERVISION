@@ -7,7 +7,7 @@ import { canReadProject } from "@/lib/server/project-access";
 import { loadProjectAdmin } from "@/lib/server/project-writes";
 import { queueNotification } from "@/lib/server/notify";
 import { bumpDailyActivity } from "@/lib/server/activity";
-import { isPdfMark, PDF_COLOURS, type PdfColour } from "@/lib/pdf-mark";
+import { highlightColour, isPdfHighlightColour, isPdfMark } from "@/lib/pdf-mark";
 import { projectHref } from "@/lib/routes";
 
 export const runtime = "nodejs";
@@ -74,7 +74,7 @@ export async function POST(
     authorName: user.name ?? "",
     authorRole: user.role,
     body: body.body.trim(),
-    ...(body.mark ? { mark: body.mark } : {}),
+    ...(body.mark ? { mark: { ...body.mark, colour: highlightColour(body.mark.colour) } } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -137,7 +137,7 @@ export async function PATCH(
   const input = await req.json().catch(() => null);
   if (!input || typeof input.commentId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.commentId) ||
       typeof input.body !== "string" || !input.body.trim() || input.body.length > 5000 ||
-      !PDF_COLOURS.includes(input.colour as PdfColour)) {
+      !isPdfHighlightColour(input.colour)) {
     return NextResponse.json({ error: "Enter a comment and choose a highlight colour." }, { status: 400 });
   }
   const db = getAdminDb();

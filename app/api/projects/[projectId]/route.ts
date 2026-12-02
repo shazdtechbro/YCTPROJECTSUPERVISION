@@ -433,14 +433,29 @@ export async function PATCH(
     const patch: Record<string, unknown> = {
       updatedAt: FieldValue.serverTimestamp(),
     };
+    const defenceDate = "defenseDate" in body ? body.defenseDate : project.defenseDate ?? null;
+    if ("defenseDate" in body) {
+      if (!isSupervisor) return NextResponse.json({ error: "Only the assigned supervisor can set the project defence date." }, { status: 403 });
+      if (project.status === "archived") return NextResponse.json({ error: "Archived projects cannot be scheduled." }, { status: 409 });
+      if (defenceDate !== null && !isCalendarDate(defenceDate)) {
+        return NextResponse.json({ error: "Enter a valid defence date." }, { status: 400 });
+      }
+      patch.defenseDate = defenceDate;
+      if (defenceDate !== (project.defenseDate ?? null)) {
+        const title = defenceDate ? `Project defence date set for ${defenceDate}` : "Project defence date cleared";
+        notifyMembers(title, user.name ?? "Supervisor");
+        batch.set(db.collection(`projects/${params.projectId}/activity`).doc(), {
+          kind: "deadline", title, actorId: user.uid, actorName: user.name ?? "Supervisor",
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
     if (isSupervisor) {
       if ("proposalDate" in body) {
         if (body.proposalDate !== null && !isCalendarDate(body.proposalDate))
           return NextResponse.json({ error: "Enter a valid proposal date." }, { status: 400 });
         patch.proposalDate = body.proposalDate;
       }
-      if ("defenseDate" in body)
-        patch.defenseDate = (body.defenseDate as string) || null;
       if ("nextDeadline" in body)
         patch.nextDeadline = (body.nextDeadline as string) || null;
       if ("status" in body) {
@@ -469,7 +484,7 @@ export async function PATCH(
     const before = project.milestoneStatus;
     const verdict = await applyMilestone(batch, projectRef, {
       ...project,
-      defenseDate: (patch.defenseDate as string | null) ?? project.defenseDate,
+      defenseDate: patch.defenseDate === null || typeof patch.defenseDate === "string" ? patch.defenseDate : project.defenseDate,
     });
     if (before !== verdict.status) {
       const delta =

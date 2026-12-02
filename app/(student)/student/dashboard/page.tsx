@@ -1,6 +1,7 @@
 "use client";
 
 import { OfficialDefence } from "@/components/shared/official-defence";
+import { ProjectDefenceDate } from "@/components/shared/project-defence-date";
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -38,6 +39,7 @@ export default function StudentDashboardPage() {
       />
       <MatricNumberSetup />
       <div className="mb-5"><OfficialDefence startedAt={project.data?.createdAt?.toMillis?.()} actualProgress={project.data?.progressPct} /></div>
+      {project.data?.defenseDate && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
 
       <QueryState
         phase={project.phase}

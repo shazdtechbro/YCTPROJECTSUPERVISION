@@ -12,10 +12,13 @@ import { api } from "@/lib/api";
 import { getDb } from "@/lib/firebase";
 import { commentConverter } from "@/lib/firestore/converters";
 import { paths } from "@/lib/firestore/paths";
-import { isPdfMark, PDF_COLOURS, type PdfColour, type PdfMark } from "@/lib/pdf-mark";
+import { highlightColour, isPdfMark, PDF_COLOURS, type PdfHighlightColour, type PdfMark } from "@/lib/pdf-mark";
 import type { CommentDoc } from "@/lib/types";
 
-const colours: Record<PdfColour, string> = { yellow: "#fde047", green: "#86efac", blue: "#93c5fd", pink: "#f9a8d4" };
+const colours: Record<PdfHighlightColour, string> = {
+  yellow: "#fde047", green: "#86efac", blue: "#93c5fd", red: "#ef4444",
+  orange: "#fb923c", purple: "#c084fc", teal: "#2dd4bf",
+};
 type Point = { x: number; y: number };
 type Version = { id: string; fileName: string; version: number };
 
@@ -25,15 +28,15 @@ function position(event: PointerEvent<HTMLDivElement>): Point {
   return { x: normalise((event.clientX - bounds.left) / bounds.width), y: normalise((event.clientY - bounds.top) / bounds.height) };
 }
 
-function rectangle(a: Point, b: Point, page: number, colour: PdfColour): PdfMark {
+function rectangle(a: Point, b: Point, page: number, colour: PdfHighlightColour): PdfMark {
   return { page, colour, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
 }
 
 function markStyle(mark: PdfMark) {
   if (mark.width === 1 && mark.height === 1) {
-    return { right: "2%", top: "2%", width: "28px", height: "28px", backgroundColor: colours[mark.colour] };
+    return { right: "2%", top: "2%", width: "28px", height: "28px", backgroundColor: colours[highlightColour(mark.colour)] };
   }
-  return { left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.width * 100}%`, height: `${mark.height * 100}%`, backgroundColor: colours[mark.colour] + "75" };
+  return { left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.width * 100}%`, height: `${mark.height * 100}%`, backgroundColor: colours[highlightColour(mark.colour)] + "75" };
 }
 
 export function PdfReview({ projectId, submissionId, userId, fileName, version, versions }: {
@@ -49,7 +52,7 @@ export function PdfReview({ projectId, submissionId, userId, fileName, version, 
   const [drawing, setDrawing] = useState(false);
   const origin = useRef<Point | null>(null);
   const [mark, setMark] = useState<PdfMark | null>(null);
-  const [colour, setColour] = useState<PdfColour>("yellow");
+  const [colour, setColour] = useState<PdfHighlightColour>("yellow");
   const [body, setBody] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState("");
@@ -119,7 +122,7 @@ export function PdfReview({ projectId, submissionId, userId, fileName, version, 
     openComment(item);
     setMark(existing);
     setEditing(item.id);
-    setColour(existing.colour);
+    setColour(highlightColour(existing.colour));
     setBody(item.body);
   }
 
@@ -210,7 +213,7 @@ export function PdfReview({ projectId, submissionId, userId, fileName, version, 
           {mark && !drawing && (
             <form className="space-y-2 rounded-md border p-3" onSubmit={save}>
               <Label htmlFor="mark-colour">Highlight colour</Label>
-              <select id="mark-colour" value={colour} className="block w-full rounded border bg-background px-2 py-2" onChange={(event) => setColour(event.target.value as PdfColour)}>
+              <select id="mark-colour" value={colour} className="block w-full rounded border bg-background px-2 py-2" onChange={(event) => setColour(event.target.value as PdfHighlightColour)}>
                 {PDF_COLOURS.map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
               </select>
               <Label htmlFor="pdf-note">Comment on page {mark.page}</Label>

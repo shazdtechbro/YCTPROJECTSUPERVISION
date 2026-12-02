@@ -66,7 +66,7 @@ export function computeMilestoneStatus(
   }
 
   // 2. Behind — defense pressure without matching progress.
-  const defense = input.officialDefenceAt ?? (defenseDate ? new Date(`${defenseDate}T23:59:59`) : null);
+  const defense = defenseDate ? new Date(`${defenseDate}T23:59:59+01:00`) : input.officialDefenceAt ?? null;
   if (defense) {
     const daysToDefense = daysBetween(defense, now);
 
@@ -88,8 +88,8 @@ export function computeMilestoneStatus(
         )} days, final not approved`,
       };
     }
-    if (input.officialDefenceAt && input.projectStartedAt && input.chapterProgress !== undefined && !finalApproved) {
-      const expected = expectedChapterProgress(input.projectStartedAt, input.officialDefenceAt, now);
+    if (input.projectStartedAt && input.chapterProgress !== undefined && !finalApproved) {
+      const expected = expectedChapterProgress(input.projectStartedAt, defense, now);
       if (input.chapterProgress < expected) {
         return { status: "behind", reason: `Chapter progress is ${input.chapterProgress}%. Aim for ${expected}% by today to stay on track for defence.` };
       }
