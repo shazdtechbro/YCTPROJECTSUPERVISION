@@ -38,7 +38,6 @@ export default function SupervisorProjects() {
     <div>
       <PageHeader
         title="Projects"
-        description="Every project where you are the assigned supervisor."
         actions={<NewProjectDialog onCreated={() => setNonce((n) => n + 1)} />}
       />
 
@@ -65,11 +64,7 @@ export default function SupervisorProjects() {
           <EmptyState
             icon={FolderKanban}
             title={`No ${status} projects`}
-            description={
-              status === "active"
-                ? "Create a project for one of your students to get started."
-                : "Nothing here with this status."
-            }
+            description={status === "active" ? "Use New project to get started." : undefined}
           />
         }
       >

@@ -69,7 +69,6 @@ export function ProjectWorkflowPanel({
           <div>
             <h2 className="font-semibold">Project topic approval</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Current status:{" "}
               <span className="font-medium capitalize text-foreground">
                 {topicStatus === "pending" ? "Waiting for supervisor approval" : topicStatus === "declined" ? "Needs a revised topic" : "Approved"}
               </span>
@@ -77,9 +76,9 @@ export function ProjectWorkflowPanel({
             {topicStatus === "pending" && (
               <p className="mt-2 text-sm text-muted-foreground">
                 {role === "supervisor"
-                  ? "Review the topic below. Approving it lets the student upload chapters."
+                  ? "Approve the topic to allow chapter uploads."
                   : role === "student"
-                    ? "Ask your supervisor to approve your topic. You can upload your proposal while you wait. Chapter uploads open after approval."
+                    ? "Upload your proposal while you wait. Chapter uploads open after approval."
                     : "The assigned supervisor must approve the topic before the student can upload chapters."}
               </p>
             )}
@@ -250,26 +249,21 @@ export function ProjectWorkflowPanel({
         </p>
       </section>
 
-      {role === "student" && project.finalApproved && (
-        <section className="rounded-lg border bg-card p-4 sm:p-5">
-          <h2 className="font-semibold">Deadline extension</h2>
-          <p className="mt-1 text-sm text-muted-foreground">No extension is needed. Your final project has been approved.</p>
-        </section>
-      )}
       {role !== "hod" && !project.finalApproved && (project.extensionStatus || (role === "student" && openStages.length > 0)) && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
           <div>
             <h2 className="font-semibold">{project.extensionStatus === "pending" && project.extensionStage ? `${stageLabel(project.extensionStage)} deadline extension` : extensionStage ? `${stageLabel(extensionStage)} deadline extension` : "Deadline extension"}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {project.extensionStatus === "pending"
-                ? canGrantExtension ? `Request pending for ${project.extensionRequestedUntil ?? "a new deadline"}.` : "This stage no longer needs an extension."
-                : project.extensionStatus
-                  ? `Request ${project.extensionStatus}. ${project.extensionDecisionNote ?? ""}`
-                  : "No extension request is pending."}
-            </p>
+            {project.extensionStatus && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {project.extensionStatus === "pending"
+                  ? canGrantExtension ? `Request pending for ${project.extensionRequestedUntil ?? "a new deadline"}.` : "This stage no longer needs an extension."
+                  : `Request ${project.extensionStatus}. ${project.extensionDecisionNote ?? ""}`}
+              </p>
+            )}
             {project.extensionReason && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{project.extensionReason}</p>}
-            <p className="text-sm text-muted-foreground">{role === "student" && openStages.length > 0 && !availableStages.length ? "Ask your supervisor to set a deadline for the stage you need more time for. You can request an extension once the date appears." : ""}
-            </p>
+            {role === "student" && openStages.length > 0 && !availableStages.length && (
+              <p className="text-sm text-muted-foreground">Ask your supervisor to set a deadline before requesting more time.</p>
+            )}
           </div>
           {role === "student" &&
             project.extensionStatus !== "pending" &&

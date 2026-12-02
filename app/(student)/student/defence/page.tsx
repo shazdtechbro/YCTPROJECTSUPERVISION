@@ -13,7 +13,7 @@ export default function DefencePage() {
   const project = useAsyncData(async () => (await getStudentProjectsPage(uid, { pageSize: 1 })).items[0] ?? null, [uid]);
   return (
     <div>
-      <PageHeader title="Defence" description="Check your project’s defence date and the official department schedule." />
+      <PageHeader title="Defence" />
       <div className="space-y-5">
         {project.data && <ProjectDefenceDate project={project.data} />}
         {project.error && <p role="alert">Could not load your project defence date. <button type="button" className="underline" onClick={project.retry}>Try again</button></p>}

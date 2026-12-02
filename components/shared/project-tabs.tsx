@@ -188,9 +188,6 @@ function Inner({
               </TabsContent>
 
               <TabsContent value="submissions" className="mt-4">
-                {role === "student" && project.data.finalApproved && (
-                  <p className="mb-3 rounded-md bg-secondary p-3 text-sm">Your supervisor approved the final project. You can still open your submitted files and read comments here.</p>
-                )}
                 <SubmissionList
                   projectId={projectId}
                   projectTopic={project.data.title}

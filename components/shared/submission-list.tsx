@@ -48,16 +48,13 @@ export function SubmissionList({
     <div className="space-y-3">
       {canUpload && (
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-4">
-          <div className="max-w-prose space-y-1">
-            <h3 className="text-sm font-semibold">What you can upload</h3>
-            <p className="text-sm text-muted-foreground">
-              {!chapterWorkAllowed
-                ? "You can upload your proposal. Ask your supervisor to approve your project topic to unlock chapter uploads."
-                : allChaptersApproved
-                  ? "All five chapters are approved. You can upload your final project for review."
-                  : "You can upload a proposal, chapter draft, or revision. Your supervisor must approve all five chapters before you can upload the final project."}
-            </p>
-          </div>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            {!chapterWorkAllowed
+              ? "Chapter uploads open after topic approval."
+              : allChaptersApproved
+                ? "Your final project is ready to upload."
+                : "Final submission opens after all five chapters are approved."}
+          </p>
           <UploadSubmissionDialog projectId={projectId} projectTopic={projectTopic} initialKind={chapterWorkAllowed ? "chapter" : "proposal"} chapterWorkAllowed={chapterWorkAllowed} finalUploadAllowed={allChaptersApproved} onCreated={refresh} />
         </div>
       )}
@@ -70,11 +67,6 @@ export function SubmissionList({
           <EmptyState
             icon={FileText}
             title="Nothing submitted yet"
-            description={
-              canUpload
-                ? "Upload a proposal or chapter draft to start the review cycle."
-                : "The student hasn't uploaded anything for review."
-            }
           />
         }
       >
@@ -176,7 +168,6 @@ export function SubmissionRow({ projectId, projectTopic, submission: s, versions
     {canReview && <details className="rounded-md border bg-background p-3">
       <summary className="cursor-pointer text-sm font-medium">{canGrade ? "Final review and grading" : "Review and feedback"}</summary>
       <div className="mt-3 space-y-3">
-        <p className="text-sm text-muted-foreground">Read the file, add any feedback, then choose and save your decision. The student will see it with this submission.</p>
         {s.kind === "final" && !canGrade && <p className="text-sm text-muted-foreground">Approve all five chapters before giving a final grade.</p>}
         <div className="space-y-1.5"><Label htmlFor={`feedback-${s.id}`}>Comment / feedback</Label>
           <Textarea id={`feedback-${s.id}`} value={feedback} onChange={e => setFeedback(e.target.value)} rows={3} maxLength={5000} placeholder="Comments and requested changes for the student" />

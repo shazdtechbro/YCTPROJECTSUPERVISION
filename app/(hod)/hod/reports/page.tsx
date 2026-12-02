@@ -56,7 +56,7 @@ export default function HodReports() {
     <div className="space-y-5">
       <PageHeader
         title="Reports"
-        description={`Supervision analytics for ${dept || "your department"}.`}
+        description={dept || undefined}
       />
 
       <div className="flex flex-wrap gap-2">
@@ -85,7 +85,6 @@ export default function HodReports() {
                 icon={BarChart3}
                 className="min-h-[200px] border-0 bg-transparent"
                 title="No activity yet"
-                description="Charts fill in as work happens in the department."
               />
             }
           >

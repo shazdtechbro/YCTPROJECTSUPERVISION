@@ -44,7 +44,7 @@ export default function HodDashboard() {
       <section className="mb-6 rounded-[24px] border border-line bg-card p-5 sm:p-7">
         <PageHeader
           title="Department oversight"
-          description={`${dept || "Your department"} · Monitor project health and supervisor workload across the department.`}
+          description={dept || undefined}
           actions={<Button asChild><Link href="/hod/reports"><BarChart3 /> View reports</Link></Button>}
         />
         <nav aria-label="Department tools" className="flex flex-wrap gap-3">
@@ -76,7 +76,7 @@ export default function HodDashboard() {
               error={activity.error}
               onRetry={activity.retry}
               skeleton={<Skeleton className="h-64" />}
-              empty={<EmptyState className="min-h-[200px] border-0 bg-transparent" title="No activity recorded yet" description="The chart fills in as students upload files, people post comments, and project teams add tasks." />}
+              empty={<EmptyState className="min-h-[200px] border-0 bg-transparent" title="No activity recorded yet" />}
             >
               <ActivityChart data={activity.data ?? []} />
             </QueryState>
@@ -89,7 +89,7 @@ export default function HodDashboard() {
               error={attention.error}
               onRetry={attention.retry}
               skeleton={<ListSkeleton rows={3} />}
-              empty={<EmptyState className="min-h-[200px] border-0 bg-transparent p-0" art={<EmptyAllCaughtUp />} title="Everything is on track" description="No projects are behind or overdue right now." />}
+              empty={<EmptyState className="min-h-[200px] border-0 bg-transparent p-0" art={<EmptyAllCaughtUp />} title="Everything is on track" />}
             >
               <ul className="space-y-3">
                 {(attention.data ?? []).map((p) => (

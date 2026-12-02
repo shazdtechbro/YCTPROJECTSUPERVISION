@@ -33,10 +33,7 @@ export default function StudentDashboardPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Dashboard"
-        description="Alerts, deadlines and recent updates."
-      />
+      <PageHeader title="Dashboard" />
       <MatricNumberSetup />
       <div className="mb-5"><OfficialDefence startedAt={project.data?.createdAt?.toMillis?.()} actualProgress={project.data?.progressPct} /></div>
       {project.data?.defenseDate && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
@@ -99,7 +96,7 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
         <CardHeader><CardTitle>Needs your attention</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {project.topicStatus === "pending" ? (
-            <p><strong>Waiting for {project.supervisorName || "your supervisor"}.</strong> Ask your supervisor to approve your topic. You can upload your proposal now, and chapter uploads open after approval.</p>
+            <p><strong>Waiting for {project.supervisorName || "your supervisor"}.</strong> Upload your proposal while you wait. Chapter uploads open after approval.</p>
           ) : project.topicStatus === "declined" ? (
             <p><strong>Your topic needs changes.</strong> Open My project, read your supervisor’s feedback, and send a revised topic.</p>
           ) : <p>{project.milestoneReason}</p>}

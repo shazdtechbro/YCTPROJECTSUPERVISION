@@ -23,23 +23,15 @@ import { formatRelativeTime } from "@/lib/format";
 import type { DashboardStatsDoc, ProjectDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
 export default function SupervisorDashboard() {
   const { user } = useAuth();
   const uid = user?.uid ?? "";
-  const first = (user?.displayName ?? "").split(" ")[0];
   const stats = useAsyncData(() => getDashboardStats(uid), [uid]);
-  const pending = stats.data?.pendingSubmissions ?? 0;
 
   return (
     <div>
       <PageHeader
         title="Supervisor workspace"
-        description={stats.data ? (pending ? `You have ${pending} submission${pending === 1 ? "" : "s"} waiting for review.` : "No submissions are waiting for you.") : `${greeting()}${first ? `, ${first}` : ""}. Review submissions and manage your assigned projects.`}
         actions={<><Button asChild variant="outline"><Link href="/supervisor/roster"><Users /> Students</Link></Button><NewProjectDialog onCreated={stats.retry} /></>}
       />
 
@@ -50,7 +42,7 @@ export default function SupervisorDashboard() {
         error={stats.error}
         onRetry={stats.retry}
         skeleton={<StatCardsSkeleton count={4} />}
-        empty={<EmptyState icon={FolderKanban} title="No projects yet" description="Create a project for one of your students and your numbers will appear here." />}
+        empty={<EmptyState icon={FolderKanban} title="No projects yet" description="Use New project to get started." />}
       >
         {stats.data && <Stats stats={stats.data} />}
       </QueryState>
@@ -66,8 +58,8 @@ export default function SupervisorDashboard() {
 function Stats({ stats }: { stats: DashboardStatsDoc }) {
   return (
     <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-      <StaggerItem><StatCard dark label="Active projects" value={stats.activeProjects} icon={FolderKanban} sub="You are supervising" /></StaggerItem>
-      <StaggerItem><StatCard label="Pending reviews" value={stats.pendingSubmissions} icon={FileClock} sub="Waiting for your decision" /></StaggerItem>
+      <StaggerItem><StatCard dark label="Active projects" value={stats.activeProjects} icon={FolderKanban} /></StaggerItem>
+      <StaggerItem><StatCard label="Pending reviews" value={stats.pendingSubmissions} icon={FileClock} /></StaggerItem>
       <StaggerItem><StatCard label="Overdue" value={stats.overdueCount} icon={AlertTriangle} sub={`${stats.openTickets} open tasks`} /></StaggerItem>
       <StaggerItem><StatCard label="Avg. response" value={stats.avgResponseHours == null ? "No replies yet" : `${stats.avgResponseHours}h`} icon={Clock} sub="Time to first reply" /></StaggerItem>
     </Stagger>

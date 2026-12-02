@@ -43,7 +43,7 @@ function DepartmentProjects() {
 
   return (
     <div>
-      <PageHeader title="Department projects" description={tab === "feedback" ? "Choose a project, then select a stage with an uploaded file to read or post a comment." : tab === "submissions" ? "Choose a project to see its uploaded files." : tab === "tickets" ? "Choose a project to see its tasks and activity." : `Monitor projects in ${dept || "your department"}. Open a project to see its stage or comment on a submission.`} />
+      <PageHeader title="Department projects" description={tab === "feedback" ? "Open a project and select a stage with a submission to read or post comments." : undefined} />
 
       <div className="mb-5 flex items-center gap-2">
         <div role="tablist" aria-label="Filter by health" className="no-scrollbar -mx-4 flex flex-1 gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -77,7 +77,7 @@ function DepartmentProjects() {
         error={query.error}
         onRetry={query.retry}
         skeleton={view === "table" ? <ListSkeleton rows={6} /> : <CardGridSkeleton count={6} />}
-        empty={<EmptyState art={<EmptySearch />} title="No matching projects" description="Nothing in the department matches this filter yet." />}
+        empty={<EmptyState art={<EmptySearch />} title="No matching projects" />}
       >
         {view === "table" ? <ProjectTable items={query.items} hrefFor={href} showStage /> : <ProjectGrid items={query.items} hrefFor={href} showStage />}
         {query.hasMore && (

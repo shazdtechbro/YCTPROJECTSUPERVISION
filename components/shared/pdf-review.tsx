@@ -221,7 +221,7 @@ export function PdfReview({ projectId, submissionId, userId, fileName, version, 
               <div className="flex flex-wrap gap-2"><Button loading={busy} disabled={!body.trim() || busy}>{editing ? "Save changes" : "Post comment"}</Button><Button type="button" variant="outline" disabled={busy} onClick={reset}>Cancel</Button></div>
             </form>
           )}
-          {items.length === 0 && !commentsError && <p className="text-sm text-muted-foreground">No comments yet. Choose Highlight area or Comment on page to add one.</p>}
+          {items.length === 0 && !commentsError && <p className="text-sm text-muted-foreground">No comments yet.</p>}
           <ul className="space-y-3">
             {items.map(item => (
               <li key={item.id} className={`rounded-md border p-3 text-sm ${selected === item.id ? "ring-2 ring-primary" : ""}`}>

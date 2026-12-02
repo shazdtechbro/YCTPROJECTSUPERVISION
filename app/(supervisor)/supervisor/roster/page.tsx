@@ -25,7 +25,6 @@ export default function SupervisorRoster() {
     <div>
       <PageHeader
         title="Student roster"
-        description="Your students and how each project is doing right now."
         actions={<NewProjectDialog onCreated={query.retry} />}
       />
 

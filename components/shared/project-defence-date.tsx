@@ -51,7 +51,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
           : <p>No date set for this project.</p>}
         {canEdit && project.status !== "archived" && (
           <form onSubmit={save} className="space-y-3">
-            <p>Set a date for this project. Its students will see it on their dashboards. The official department schedule is managed by the HOD.</p>
+            <p>This date applies to this project only.</p>
             <div className="max-w-sm space-y-1">
               <Label htmlFor={inputId}>Defence date</Label>
               <Input id={inputId} type="date" className="min-w-0 max-w-full" value={date} disabled={saving} onChange={(event) => setDraft(event.target.value)} />

@@ -25,7 +25,7 @@ export default function DefencePage() {
   const selected = query.items.find((project) => project.id === selectedId);
   return (
     <div>
-      <PageHeader title="Defence" description="Schedule a defence for an assigned project and check the department’s official schedule." />
+      <PageHeader title="Defence" />
       <div className="space-y-5">
         <section className="space-y-3 rounded-lg border bg-card p-4 sm:p-5">
           <h2 className="font-semibold">Schedule a project defence</h2>

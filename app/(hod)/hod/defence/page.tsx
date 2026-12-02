@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shared/page-header";
 export default function HodDefencePage() {
   return (
     <div>
-      <PageHeader title="Defence" description="Set the official defence date and time for your department." />
+      <PageHeader title="Defence" />
       <OfficialDefence canEdit />
     </div>
   );

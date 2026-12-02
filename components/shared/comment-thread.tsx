@@ -102,7 +102,6 @@ export function CommentThread({
             icon={MessageSquare}
             className="min-h-[120px] border-0 bg-transparent p-4"
             title="No comments yet"
-            description="Start the discussion on this submission."
           />
         )}
         {phase === "ready" &&

@@ -90,7 +90,6 @@ export function OfficialDefence({
         )}
         {canEdit && (
           <form onSubmit={save} className="space-y-3">
-            <p>Set one official date and time for everyone in your department. Students and supervisors will see it on their dashboards.</p>
             <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
               <div className="min-w-0 space-y-1"><Label htmlFor="official-defence-date">Defence date</Label><Input id="official-defence-date" type="date" className="min-w-0 max-w-full" required value={input.date} onChange={(event) => setDraft({ ...input, date: event.target.value })} /></div>
               <div className="min-w-0 space-y-1"><Label htmlFor="official-defence-time">Defence time (WAT)</Label><Input id="official-defence-time" type="time" className="min-w-0 max-w-full" required value={input.time} onChange={(event) => setDraft({ ...input, time: event.target.value })} /></div>

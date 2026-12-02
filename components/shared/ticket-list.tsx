@@ -58,7 +58,7 @@ export function TicketList({
         <EmptyState
           icon={TicketIcon}
           title="No tasks yet"
-          description="Tasks show what needs to be done. Use Add task to record work for the project team."
+          description={canPost ? "Use Add task to get started." : undefined}
         />
       )}
       {phase === "ready" && (

@@ -22,7 +22,7 @@ export default function HodSupervisors() {
 
   return (
     <div>
-      <PageHeader title="Supervisors" description="Workload and responsiveness per supervisor. Tap a card for details." />
+      <PageHeader title="Supervisors" />
       <QueryState
         phase={rollups.phase}
         error={rollups.error}
