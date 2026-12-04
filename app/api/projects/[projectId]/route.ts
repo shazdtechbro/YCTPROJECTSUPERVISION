@@ -1,6 +1,7 @@
-import { activeStageDeadline, isDefenceEligible, isProjectStage, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
+import { activeStageDeadline, isDefenceEligible, isProjectStage, isStageDeadlineInOrder, stageDeadlineIsUnlocked, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
 import { isCalendarDate } from "@/lib/dates";
+import { formatProjectTitle } from "@/lib/project-title";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 
@@ -124,7 +125,7 @@ export async function PATCH(
       );
     if ("topicRevision" in body) {
       const revisedTopic =
-        typeof body.topicRevision === "string" ? body.topicRevision.trim() : "";
+        typeof body.topicRevision === "string" ? formatProjectTitle(body.topicRevision) : "";
       if (
         !isStudent ||
         user.uid !== project.studentId ||
@@ -289,6 +290,12 @@ export async function PATCH(
       if (!stageNeedsSubmission(project, input.stage)) {
         return NextResponse.json({ error: "This stage does not currently need a submission." }, { status: 409 });
       }
+      if (!stageDeadlineIsUnlocked(project, input.stage)) {
+        return NextResponse.json({ error: "Approve the preceding stages before setting this deadline." }, { status: 409 });
+      }
+      if (input.date !== null && !isStageDeadlineInOrder(project, input.stage, input.date)) {
+        return NextResponse.json({ error: "Choose a deadline that follows the order of the project stages." }, { status: 409 });
+      }
       if (project.extensionStatus === "pending" && project.extensionStage === input.stage) {
         return NextResponse.json({ error: "Decide the pending extension request before changing this deadline." }, { status: 409 });
       }
@@ -333,6 +340,9 @@ export async function PATCH(
           { error: "Enter a valid requested extension date." },
           { status: 400 },
         );
+      }
+      if (!isStageDeadlineInOrder(project, stage, proposedDate.toISOString().slice(0, 10))) {
+        return NextResponse.json({ error: "That date would put the stage deadlines out of order." }, { status: 409 });
       }
       if (project.extensionStatus === "pending")
         return NextResponse.json(
@@ -396,6 +406,10 @@ export async function PATCH(
       const decision = body.extensionStatus as "approved" | "declined";
       if (decision === "approved" && (project.finalApproved || (project.extensionStage && !activeStageDeadline(project, project.extensionStage)))) {
         return NextResponse.json({ error: "This stage no longer needs an extension. You can decline the request to close it." }, { status: 409 });
+      }
+      if (decision === "approved" && project.extensionStage &&
+          (!isCalendarDate(project.extensionRequestedUntil) || !isStageDeadlineInOrder(project, project.extensionStage, project.extensionRequestedUntil))) {
+        return NextResponse.json({ error: "That date would put the stage deadlines out of order." }, { status: 409 });
       }
       batch.set(
         projectRef,

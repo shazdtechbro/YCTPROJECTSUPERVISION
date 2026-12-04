@@ -16,7 +16,7 @@ import { StatCardsSkeleton } from "@/components/shared/skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
-import { activeStageDeadline, currentStage, isDefenceEligible, PROJECT_STAGES, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
+import { activeStageDeadline, currentStage, isDefenceEligible, PROJECT_STAGES, stageDeadlineIsUnlocked, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 import { ProjectRequestForm } from "@/components/student/project-request-form";
 import { ProjectActivityLog } from "@/components/shared/project-activity-log";
@@ -71,19 +71,19 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
       return submission.status === "changes_requested";
     });
   }, [project.id, project.updatedAt]);
-  const openStages = PROJECT_STAGES.filter((stage) => stageNeedsSubmission(project, stage));
+  const openStages = PROJECT_STAGES.filter((stage) => stageNeedsSubmission(project, stage) && stageDeadlineIsUnlocked(project, stage));
   const deadlines = openStages.flatMap((key) => {
     const date = activeStageDeadline(project, key);
     return date ? [{ key, date, title: stageLabel(key) }] : [];
-  }).sort((a, b) => a.date.localeCompare(b.date));
+  });
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <Card className="lg:col-span-2">
         <CardContent className="flex flex-wrap items-center justify-between gap-6 p-5 sm:p-6">
-          <div className="min-w-0 flex-1 space-y-3">
+            <div className="min-w-0 flex-1 basis-full space-y-3 min-[400px]:basis-0">
             <StatusBadge status={project.milestoneStatus} />
-            <CardTitle className="break-words">{project.title}</CardTitle>
+            <CardTitle className="break-words font-bold leading-snug">{project.title}</CardTitle>
             <p className="text-sm text-muted-foreground">{stage.label} · {project.progressPct}% chapter progress</p>
           <Link href={href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
             Open My project <ArrowRight className="h-4 w-4" />

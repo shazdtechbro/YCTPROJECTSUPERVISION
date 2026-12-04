@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth/auth-context";
 import { api } from "@/lib/api";
-import { activeStageDeadline, PROJECT_STAGES, stageLabel, stageNeedsSubmission, stageStatus, type ProjectStage } from "@/lib/project-stages";
+import { activeStageDeadline, isStageDeadlineInOrder, PROJECT_STAGES, stageDeadlineBounds, stageDeadlineIsUnlocked, stageLabel, stageNeedsSubmission, stageStatus, type ProjectStage } from "@/lib/project-stages";
 import { type ProjectDoc, type Role } from "@/lib/types";
 
 export function ProjectWorkflowPanel({
@@ -28,12 +28,17 @@ export function ProjectWorkflowPanel({
   const [extensionStage, setExtensionStage] = useState<ProjectStage | "">("");
   const [extensionReason, setExtensionReason] = useState("");
   const [deadlineDraft, setDeadlineDraft] = useState<{ stage: ProjectStage; date: string | null } | null>(null);
-  const openStages = PROJECT_STAGES.filter((stage) => stageNeedsSubmission(project, stage));
+  const openStages = PROJECT_STAGES.filter((stage) => stageNeedsSubmission(project, stage) && stageDeadlineIsUnlocked(project, stage));
   const editingStage = deadlineDraft && openStages.includes(deadlineDraft.stage) ? deadlineDraft.stage : openStages[0];
   const editingDate = deadlineDraft?.stage === editingStage ? deadlineDraft?.date ?? null : null;
   const availableStages = openStages.filter((stage) => activeStageDeadline(project, stage));
   const selectedDeadline = extensionStage ? activeStageDeadline(project, extensionStage) : null;
-  const canGrantExtension = !project.extensionStage || Boolean(activeStageDeadline(project, project.extensionStage));
+  const deadlineBounds = editingStage ? stageDeadlineBounds(project, editingStage) : {};
+  const extensionBounds = extensionStage ? stageDeadlineBounds(project, extensionStage) : {};
+  const extensionStillNeeded = !project.extensionStage || Boolean(activeStageDeadline(project, project.extensionStage));
+  const extensionDateInOrder = !project.extensionStage || Boolean(
+    project.extensionRequestedUntil && isStageDeadlineInOrder(project, project.extensionStage, project.extensionRequestedUntil)
+  );
   const [revisedTopic, setRevisedTopic] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -243,7 +248,7 @@ export function ProjectWorkflowPanel({
             </div>
             <div className="min-w-0 space-y-1">
               <Label htmlFor="stage-deadline">Deadline</Label>
-              <Input id="stage-deadline" type="date" value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
+              <Input id="stage-deadline" type="date" min={deadlineBounds.min} max={deadlineBounds.max} value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
             </div>
           </div>
           <Button disabled={busy || editingDate === null || (project.extensionStatus === "pending" && project.extensionStage === editingStage)}>Save deadline</Button>
@@ -257,7 +262,11 @@ export function ProjectWorkflowPanel({
             {project.extensionStatus && (
               <p className="mt-1 text-sm text-muted-foreground">
                 {project.extensionStatus === "pending"
-                  ? canGrantExtension ? `Request pending for ${project.extensionRequestedUntil ?? "a new deadline"}.` : "This stage no longer needs an extension."
+                  ? !extensionStillNeeded
+                    ? "This stage no longer needs an extension."
+                    : !extensionDateInOrder
+                      ? "The requested date conflicts with another stage deadline."
+                      : `Request pending for ${project.extensionRequestedUntil ?? "a new deadline"}.`
                   : `Request ${project.extensionStatus}. ${project.extensionDecisionNote ?? ""}`}
               </p>
             )}
@@ -297,6 +306,7 @@ export function ProjectWorkflowPanel({
                   <Input
                     id="extension-date"
                     type="date"
+                    max={extensionBounds.max}
                     value={extensionDate}
                     disabled={!selectedDeadline}
                     onChange={(e) => setExtensionDate(e.target.value)}
@@ -321,7 +331,7 @@ export function ProjectWorkflowPanel({
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
-                  disabled={busy || !canGrantExtension}
+                  disabled={busy || !extensionStillNeeded || !extensionDateInOrder}
                   onClick={() =>
                     void change(
                       () => api.decideExtension(project.id, "approved", note),

@@ -20,6 +20,7 @@ import type {
   TicketDoc,
   UserDoc,
 } from "@/lib/types";
+import { formatProjectTitle } from "@/lib/project-title";
 
 /**
  * Builds a converter for a `DocBase`-shaped document: reads stamp `id` from the
@@ -46,7 +47,14 @@ function makeConverter<T extends DocBase>(): FirestoreDataConverter<T> {
 }
 
 export const userConverter = makeConverter<UserDoc>();
-export const projectConverter = makeConverter<ProjectDoc>();
+const baseProjectConverter = makeConverter<ProjectDoc>();
+export const projectConverter: FirestoreDataConverter<ProjectDoc> = {
+  ...baseProjectConverter,
+  fromFirestore(snapshot, options) {
+    const project = baseProjectConverter.fromFirestore(snapshot, options);
+    return { ...project, title: formatProjectTitle(project.title ?? "") };
+  },
+};
 export const ticketConverter = makeConverter<TicketDoc>();
 export const submissionConverter = makeConverter<SubmissionDoc>();
 export const commentConverter = makeConverter<CommentDoc>();

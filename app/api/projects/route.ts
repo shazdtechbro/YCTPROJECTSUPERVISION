@@ -1,4 +1,5 @@
 import { isCalendarDate } from "@/lib/dates";
+import { formatProjectTitle } from "@/lib/project-title";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 
@@ -178,7 +179,7 @@ export async function POST(req: NextRequest) {
           ...partners.map((p) => p.get("matricNumber") as string),
         ];
         const projectData = {
-          title: title.trim(),
+          title: formatProjectTitle(title),
           abstract: abstract.trim(),
           department: user.department,
           status: "active",
@@ -231,7 +232,7 @@ export async function POST(req: NextRequest) {
           title: "Topic submitted: pending supervisor review",
           actorId: user.uid,
           actorName: ownerData.displayName,
-          note: title.trim(),
+          note: formatProjectTitle(title),
           createdAt: FieldValue.serverTimestamp(),
         });
         tx.set(
@@ -259,7 +260,7 @@ export async function POST(req: NextRequest) {
           .doc();
         tx.create(supervisorNotice, {
           kind: "project",
-          title: `Project topic submitted: ${title.trim()}`,
+          title: `Project topic submitted: ${formatProjectTitle(title)}`,
           href: `/supervisor/projects/${projectRef.id}`,
           actorName: ownerData.displayName,
           read: false,
@@ -271,7 +272,7 @@ export async function POST(req: NextRequest) {
             .doc();
           tx.create(notice, {
             kind: "project",
-            title: `${ownerData.displayName} added you to project “${title.trim()}”`,
+            title: `${ownerData.displayName} added you to project “${formatProjectTitle(title)}”`,
             href: `/student/project/${projectRef.id}`,
             actorName: ownerData.displayName,
             read: false,
@@ -368,7 +369,7 @@ export async function POST(req: NextRequest) {
   const batch = db.batch();
 
   batch.set(projectRef, {
-    title: title.trim(),
+    title: formatProjectTitle(title),
     abstract: abstract.trim(),
     department: user.department,
     status: "active",
@@ -423,7 +424,7 @@ export async function POST(req: NextRequest) {
 
   queueNotification(batch, db, resolvedStudentId, {
     kind: "project",
-    title: `${user.name ?? "Your supervisor"} created your project "${title.trim()}"`,
+    title: `${user.name ?? "Your supervisor"} created your project "${formatProjectTitle(title)}"`,
     href: `/student/project/${projectRef.id}`,
     actorName: user.name ?? "",
   });

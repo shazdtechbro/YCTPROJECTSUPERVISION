@@ -484,6 +484,7 @@ test("invalid grades and feedback are rejected", async () => {
 for (const status of ["approved", "declined"])
   test(`extension can be requested and ${status}`, async () => {
     const initial = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    db.data.get("projects/p").proposalStatus = "approved";
     db.data.get("projects/p").stageDeadlines = { chapter1: initial, proposal: initial };
     const requested = new Date(Date.now() + 10 * 86400000)
       .toISOString()
@@ -532,7 +533,7 @@ test("invalid dates and student extension decisions are denied", async () => {
     400,
   );
 });
-test("only the assigned supervisor can independently set or clear all six stage deadlines", async () => {
+test("the assigned supervisor sets deadlines in approval and calendar order", async () => {
   const stages = ["proposal", "chapter1", "chapter2", "chapter3", "chapter4", "chapter5"];
   const patch = (stage, date) => routes.patch.PATCH(req({ stageDeadline: { stage, date } }), params);
   assert.equal((await patch("proposal", "2027-01-01")).status, 403);
@@ -540,14 +541,45 @@ test("only the assigned supervisor can independently set or clear all six stage 
   assert.equal((await patch("chapter1", "2027-01-01")).status, 403);
   user = supervisor();
   assert.equal((await patch("chapter1", "2027-02-30")).status, 400);
-  const expected = {};
   for (const [index, stage] of stages.entries()) {
-    expected[stage] = `2027-01-0${index + 1}`;
-    assert.equal((await patch(stage, expected[stage])).status, 200);
+    const date = `2027-01-0${index + 2}`;
+    if (index > 0) {
+      assert.equal((await patch(stage, date)).status, 409);
+      const current = db.data.get("projects/p");
+      if (index === 1) current.proposalStatus = "approved";
+      else {
+        current.chapterStatuses ??= Array(5).fill("not_started");
+        current.chapterStatuses[index - 2] = "approved";
+      }
+      assert.equal((await patch(stage, "2027-01-01")).status, 409);
+    }
+    assert.equal((await patch(stage, date)).status, 200);
+    assert.equal(db.data.get("projects/p").stageDeadlines[stage], date);
   }
-  assert.deepEqual(db.data.get("projects/p").stageDeadlines, expected);
-  assert.equal((await patch("chapter3", null)).status, 200);
-  assert.deepEqual(db.data.get("projects/p").stageDeadlines, { ...expected, chapter3: null });
+  assert.equal((await patch("chapter5", null)).status, 200);
+  assert.equal(db.data.get("projects/p").stageDeadlines.chapter5, null);
+});
+
+test("legacy deadlines stay hidden until the stage is unlocked and its date is in order", () => {
+  const { activeStageDeadline } = require("../lib/project-stages.ts");
+  const project = db.data.get("projects/p");
+  project.proposalStatus = "approved";
+  project.chapterStatuses = ["approved", "not_started", "not_started", "not_started", "not_started"];
+  project.stageDeadlines = { proposal: "2027-01-01", chapter2: "2027-01-08", chapter3: "2027-01-07" };
+  assert.equal(activeStageDeadline(project, "chapter2"), "2027-01-08");
+  assert.equal(activeStageDeadline(project, "chapter3"), null);
+  project.chapterStatuses[1] = "approved";
+  assert.equal(activeStageDeadline(project, "chapter3"), null);
+  project.stageDeadlines.chapter3 = "2027-01-08";
+  assert.equal(activeStageDeadline(project, "chapter3"), "2027-01-08");
+});
+
+test("project topics use readable title case and preserve common acronyms", () => {
+  const { formatProjectTitle } = require("../lib/project-title.ts");
+  for (const title of ["design and implementation of a smart city.", "DESIGN AND IMPLEMENTATION OF A SMART CITY."]) {
+    assert.equal(formatProjectTitle(title), "Design and Implementation of a Smart City.");
+  }
+  assert.equal(formatProjectTitle("  USING   IOT AND AI: A GUIDE FOR YABATECH "), "Using IoT and AI: A Guide for YABATECH");
 });
 
 test("extension requires an assigned stage deadline and a nonempty reason", async () => {
