@@ -101,7 +101,7 @@ function Inner({
             <PageHeader
               crumbs={[
                 { label: "Projects", href: backHref },
-                { label: project.data.title },
+                { label: "Project details" },
               ]}
               title={
                 <span className="flex flex-wrap items-center gap-2">

@@ -16,7 +16,7 @@ import { StatCardsSkeleton } from "@/components/shared/skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
-import { activeStageDeadline, currentStage, isDefenceEligible, PROJECT_STAGES, stageDeadlineIsUnlocked, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
+import { activeStageDeadline, currentStage, isDefenceEligible, PROJECT_STAGES, stageDeadlineIsUnlocked, stageExtensionStatus, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 import { ProjectRequestForm } from "@/components/student/project-request-form";
 import { ProjectActivityLog } from "@/components/shared/project-activity-log";
@@ -100,9 +100,7 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
           ) : project.topicStatus === "declined" ? (
             <p><strong>Your topic needs changes.</strong> Open My project, read your supervisor’s feedback, and send a revised topic.</p>
           ) : <p>{project.milestoneReason}</p>}
-          {project.extensionStatus === "pending" &&
-            (!project.extensionStage || activeStageDeadline(project, project.extensionStage)) &&
-            !project.finalApproved && <p>Your extension request is awaiting a decision.</p>}
+          {stageExtensionStatus(project) === "pending" && <p>Your extension request is awaiting a decision.</p>}
           {project.topicStatus === "declined" && <Link className="text-primary underline" href={href}>Revise your project topic</Link>}
           {feedback.error && <button type="button" className="text-primary underline" onClick={feedback.retry}>Retry loading revision alerts</button>}
           {feedback.data?.map((submission) => (

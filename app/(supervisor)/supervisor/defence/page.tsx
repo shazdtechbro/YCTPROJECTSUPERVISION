@@ -25,10 +25,11 @@ export default function DefencePage() {
     <div>
       <PageHeader title="Defence" />
       <div className="space-y-5">
-        <section className="min-w-0 space-y-3 rounded-lg border bg-card p-4 sm:p-5">
-            <QueryState phase={query.phase} error={query.error} onRetry={query.retry} skeleton={<p className="text-sm">Loading eligible projects…</p>} empty={<p className="text-sm">No projects eligible for defence yet.</p>}>
+        <section aria-labelledby="defence-scheduling" className="min-w-0 space-y-3 rounded-lg border bg-card p-4 sm:p-5">
+            <h2 id="defence-scheduling" className="font-semibold">Set a project defence date</h2>
+            <QueryState phase={query.phase} error={query.error} onRetry={query.retry} skeleton={<p className="text-sm">Loading eligible projects…</p>} empty={<p className="text-sm">Projects appear here once all five chapters and the final project are approved and the project is On track.</p>}>
               <div className="min-w-0 max-w-2xl space-y-1">
-                <Label htmlFor="defence-project">Project topic</Label>
+                <Label htmlFor="defence-project">Eligible projects</Label>
                 <select id="defence-project" className="block h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
                   <option value="">Choose a project</option>
                   {query.items.map((project) => <option key={project.id} value={project.id}>{project.title} · {project.studentName}</option>)}

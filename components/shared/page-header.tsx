@@ -21,7 +21,7 @@ export function PageHeader({
         <nav aria-label="Breadcrumb" className="mb-3 flex min-w-0 items-center gap-1 text-sm text-ink-3">
           {crumbs.map((c, i) => (
             <span key={i} className="flex min-w-0 items-center gap-1">
-              {i > 0 && <ChevronRight className="h-4 w-4 shrink-0" />}
+              {i > 0 && <ChevronRight aria-hidden className="h-4 w-4 shrink-0" />}
               {c.href ? (
                 <Link href={c.href} className="shrink-0 hover:text-ink">{c.label}</Link>
               ) : (

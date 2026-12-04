@@ -122,8 +122,8 @@ export const api = {
   updatePartners: (projectId: string, addPartner?: string, removePartner?: string) =>
     req(`/api/projects/${projectId}`, "PATCH", { partners: { addPartner, removePartner } }),
 
-  decideExtension: (projectId: string, status: "approved" | "declined", note = "") =>
-    req(`/api/projects/${projectId}`, "PATCH", { extensionStatus: status, extensionDecisionNote: note }),
+  decideExtension: (projectId: string, status: "approved" | "declined", note: string, stage: import("./project-stages").ProjectStage) =>
+    req(`/api/projects/${projectId}`, "PATCH", { extensionStatus: status, extensionDecisionNote: note, extensionStage: stage }),
 
   postComment: (projectId: string, submissionId: string, body: string, mark?: import("./pdf-mark").PdfMark) =>
     req<{ commentId: string }>(

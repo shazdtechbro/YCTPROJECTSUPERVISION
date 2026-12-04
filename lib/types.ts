@@ -78,7 +78,7 @@ export interface ProjectDoc extends DocBase {
   proposalStatus?: ChapterStatus;
   latestProposalSubmissionId?: string;
   stageDeadlines?: Partial<Record<import('./project-stages').ProjectStage, string | null>>;
-  extensionStage?: import('./project-stages').ProjectStage;
+  extensionStage?: import('./project-stages').ProjectStage | null;
   extensionReason?: string;
   extensionStatus?: "pending" | "approved" | "declined" | null;
   extensionRequestedUntil?: string | null;

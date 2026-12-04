@@ -52,6 +52,12 @@ export function activeStageDeadline(project: ProjectDoc, stage: ProjectStage) {
   return isCalendarDate(date) && isStageDeadlineInOrder(project, stage, date) ? date : null;
 }
 
+export function stageExtensionStatus(project: ProjectDoc, stage = project.extensionStage) {
+  return stage && stage === project.extensionStage && activeStageDeadline(project, stage)
+    ? project.extensionStatus ?? null
+    : null;
+}
+
 export function isDefenceEligible(project: Pick<ProjectDoc, "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus">) {
   return project.status === "approved" && project.finalApproved === true &&
     project.milestoneStatus === "on_track" && project.chapterStatuses?.length === 5 &&

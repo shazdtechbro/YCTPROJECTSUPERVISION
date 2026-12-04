@@ -617,6 +617,35 @@ test("submitted and approved stages stop surfacing deadlines without erasing the
   assert.equal(db.data.get("projects/p").stageDeadlines.chapter1, deadline);
 });
 
+test("chapter approval clears its extension and the next chapter can request its own", async () => {
+  const { stageExtensionStatus } = require("../lib/project-stages.ts");
+  const project = db.data.get("projects/p");
+  const date = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  Object.assign(project, {
+    proposalStatus: "approved",
+    chapterStatuses: ["changes_requested", "not_started", "not_started", "not_started", "not_started"],
+    stageDeadlines: { chapter1: date(3), chapter2: date(5) },
+    extensionStage: "chapter1",
+    extensionStatus: "approved",
+    extensionReason: "Delay with printing",
+    extensionRequestedUntil: date(3),
+  });
+  assert.equal(stageExtensionStatus(project, "chapter1"), "approved");
+  assert.equal(stageExtensionStatus(project, "chapter2"), null);
+  db.data.set("projects/p/submissions/s", { title: "Chapter One", kind: "chapter", chapterNumber: 1, status: "changes_requested" });
+  user = supervisor();
+  assert.equal((await routes.review.PATCH(req({ status: "approved" }), params)).status, 200);
+  const updated = db.data.get("projects/p");
+  assert.equal(updated.extensionStatus, null);
+  assert.equal(updated.extensionStage, null);
+  assert.equal(updated.stageDeadlines.chapter1, date(3));
+  user = student();
+  assert.equal((await routes.patch.PATCH(req({ extensionStage: "chapter2", extensionRequestedUntil: date(8), extensionReason: "More time" }), params)).status, 200);
+  user = supervisor();
+  assert.equal((await routes.patch.PATCH(req({ extensionStage: "chapter1", extensionStatus: "approved" }), params)).status, 409);
+  assert.equal(stageExtensionStatus(db.data.get("projects/p"), "chapter2"), "pending");
+});
+
 test("only the project lead can add and remove departmental partners", async () => {
   const p = db.data.get("projects/p");
   p.memberIds = ["lead"];

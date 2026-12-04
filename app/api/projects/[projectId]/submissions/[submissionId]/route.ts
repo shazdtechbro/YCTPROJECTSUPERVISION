@@ -206,12 +206,24 @@ export async function PATCH(
       next === "approved" && sub.kind === "final"
         ? 100
         : chapterStatuses.filter((status) => status === "approved").length * 20;
+    const closesExtension = next === "approved" && (
+      sub.kind === "final" ||
+      (sub.kind === "proposal" && project.extensionStage === "proposal") ||
+      ((sub.kind === "chapter" || sub.kind === "revision") && project.extensionStage === `chapter${sub.chapterNumber}`)
+    );
 
     batch.set(
       projectRef,
       {
         finalApproved,
         chapterStatuses,
+        ...(closesExtension ? {
+          extensionStage: null,
+          extensionStatus: null,
+          extensionRequestedUntil: null,
+          extensionReason: "",
+          extensionDecisionNote: "",
+        } : {}),
         ...(sub.kind === "proposal" ? { proposalStatus: next === "pending_review" ? "in_review" : next } : {}),
         progressPct,
         lastActivityAt: FieldValue.serverTimestamp(),

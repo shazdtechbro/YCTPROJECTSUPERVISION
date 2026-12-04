@@ -1,4 +1,4 @@
-import { activeStageDeadline, isDefenceEligible, isProjectStage, isStageDeadlineInOrder, stageDeadlineIsUnlocked, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
+import { activeStageDeadline, isDefenceEligible, isProjectStage, isStageDeadlineInOrder, stageDeadlineIsUnlocked, stageExtensionStatus, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
 import { isCalendarDate } from "@/lib/dates";
 import { formatProjectTitle } from "@/lib/project-title";
@@ -296,7 +296,7 @@ export async function PATCH(
       if (input.date !== null && !isStageDeadlineInOrder(project, input.stage, input.date)) {
         return NextResponse.json({ error: "Choose a deadline that follows the order of the project stages." }, { status: 409 });
       }
-      if (project.extensionStatus === "pending" && project.extensionStage === input.stage) {
+      if (stageExtensionStatus(project, input.stage) === "pending") {
         return NextResponse.json({ error: "Decide the pending extension request before changing this deadline." }, { status: 409 });
       }
       const label = stageLabel(input.stage);
@@ -344,7 +344,7 @@ export async function PATCH(
       if (!isStageDeadlineInOrder(project, stage, proposedDate.toISOString().slice(0, 10))) {
         return NextResponse.json({ error: "That date would put the stage deadlines out of order." }, { status: 409 });
       }
-      if (project.extensionStatus === "pending")
+      if (stageExtensionStatus(project, stage) === "pending")
         return NextResponse.json(
           { error: "An extension request is already pending." },
           { status: 409 },
@@ -398,6 +398,9 @@ export async function PATCH(
           { error: "There is no pending extension request to decide." },
           { status: 400 },
         );
+      }
+      if ("extensionStage" in body && body.extensionStage !== project.extensionStage) {
+        return NextResponse.json({ error: "The selected stage no longer has this request. Refresh the project and try again." }, { status: 409 });
       }
       const note =
         typeof body.extensionDecisionNote === "string"
