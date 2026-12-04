@@ -216,30 +216,6 @@ export function ProjectWorkflowPanel({
             );
           })}
         </ol>
-        {role === "supervisor" && editingStage && (
-          <form className="mt-4 space-y-3" onSubmit={(event) => {
-            event.preventDefault();
-            const date = editingDate ?? activeStageDeadline(project, editingStage);
-            void change(() => api.setStageDeadline(project.id, editingStage, date || null), "Stage deadline saved");
-          }}>
-            <h3 className="text-sm font-semibold">Stage deadline</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="deadline-stage">Stage</Label>
-                <select id="deadline-stage" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={editingStage} onChange={(event) => {
-                  setDeadlineDraft({ stage: event.target.value as ProjectStage, date: null });
-                }}>
-                  {openStages.map((stage) => <option key={stage} value={stage}>{stageLabel(stage)}</option>)}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="stage-deadline">Deadline</Label>
-                <Input id="stage-deadline" type="date" value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
-              </div>
-            </div>
-            <Button disabled={busy || editingDate === null || (project.extensionStatus === "pending" && project.extensionStage === editingStage)}>Save deadline</Button>
-          </form>
-        )}
         <p className="mt-3 text-sm font-medium">
           {project.finalApproved
             ? "Final project approval granted"
@@ -248,6 +224,31 @@ export function ProjectWorkflowPanel({
               : "The supervisor must approve all five chapters before the student can upload the final project."}
         </p>
       </section>
+
+      {role === "supervisor" && editingStage && (
+        <form aria-labelledby="stage-deadline-heading" className="min-w-0 space-y-3 rounded-lg border bg-card p-4 sm:p-5" onSubmit={(event) => {
+          event.preventDefault();
+          const date = editingDate ?? activeStageDeadline(project, editingStage);
+          void change(() => api.setStageDeadline(project.id, editingStage, date || null), "Stage deadline saved");
+        }}>
+          <h2 id="stage-deadline-heading" className="font-semibold">Stage deadline</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="deadline-stage">Stage</Label>
+              <select id="deadline-stage" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={editingStage} onChange={(event) => {
+                setDeadlineDraft({ stage: event.target.value as ProjectStage, date: null });
+              }}>
+                {openStages.map((stage) => <option key={stage} value={stage}>{stageLabel(stage)}</option>)}
+              </select>
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="stage-deadline">Deadline</Label>
+              <Input id="stage-deadline" type="date" value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
+            </div>
+          </div>
+          <Button disabled={busy || editingDate === null || (project.extensionStatus === "pending" && project.extensionStage === editingStage)}>Save deadline</Button>
+        </form>
+      )}
 
       {role !== "hod" && !project.finalApproved && (project.extensionStatus || (role === "student" && openStages.length > 0)) && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
