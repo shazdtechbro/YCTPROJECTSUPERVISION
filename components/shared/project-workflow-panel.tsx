@@ -33,8 +33,8 @@ export function ProjectWorkflowPanel({
   const editingDate = deadlineDraft?.stage === editingStage ? deadlineDraft?.date ?? null : null;
   const availableStages = openStages.filter((stage) => activeStageDeadline(project, stage));
   const selectedDeadline = extensionStage ? activeStageDeadline(project, extensionStage) : null;
-  const deadlineBounds = editingStage ? stageDeadlineBounds(project, editingStage) : {};
-  const extensionBounds = extensionStage ? stageDeadlineBounds(project, extensionStage) : {};
+  const deadlineBounds = editingStage ? stageDeadlineBounds(project, editingStage) : undefined;
+  const extensionBounds = extensionStage ? stageDeadlineBounds(project, extensionStage) : undefined;
   const extensionStillNeeded = !project.extensionStage || Boolean(activeStageDeadline(project, project.extensionStage));
   const extensionDateInOrder = !project.extensionStage || Boolean(
     project.extensionRequestedUntil && isStageDeadlineInOrder(project, project.extensionStage, project.extensionRequestedUntil)
@@ -248,7 +248,7 @@ export function ProjectWorkflowPanel({
             </div>
             <div className="min-w-0 space-y-1">
               <Label htmlFor="stage-deadline">Deadline</Label>
-              <Input id="stage-deadline" type="date" min={deadlineBounds.min} max={deadlineBounds.max} value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
+              <Input id="stage-deadline" type="date" min={deadlineBounds?.min} max={deadlineBounds?.max} value={editingDate ?? activeStageDeadline(project, editingStage) ?? ""} onChange={(event) => setDeadlineDraft({ stage: editingStage, date: event.target.value })} />
             </div>
           </div>
           <Button disabled={busy || editingDate === null || (project.extensionStatus === "pending" && project.extensionStage === editingStage)}>Save deadline</Button>
@@ -306,7 +306,7 @@ export function ProjectWorkflowPanel({
                   <Input
                     id="extension-date"
                     type="date"
-                    max={extensionBounds.max}
+                    max={extensionBounds?.max}
                     value={extensionDate}
                     disabled={!selectedDeadline}
                     onChange={(e) => setExtensionDate(e.target.value)}
