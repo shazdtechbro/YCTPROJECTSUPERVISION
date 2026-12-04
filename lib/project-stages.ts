@@ -31,6 +31,12 @@ export function activeStageDeadline(project: ProjectDoc, stage: ProjectStage) {
   return stageNeedsSubmission(project, stage) ? stageDeadline(project, stage) : null;
 }
 
+export function isDefenceEligible(project: Pick<ProjectDoc, "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus">) {
+  return project.status === "approved" && project.finalApproved === true &&
+    project.milestoneStatus === "on_track" && project.chapterStatuses?.length === 5 &&
+    project.chapterStatuses.every((status) => status === "approved");
+}
+
 export function currentStage(project: ProjectDoc): { label: string; deadline: string | null } {
   if (project.finalApproved) return { label: "Completed", deadline: null };
   if (project.topicStatus && project.topicStatus !== "approved") {

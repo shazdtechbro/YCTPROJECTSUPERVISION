@@ -18,6 +18,7 @@ import type { MilestoneStatus, ProjectDoc, ProjectStatus } from "@/lib/types";
 import { projectConverter } from "./converters";
 import { fetchPage, type Page, type PageParams } from "./pagination";
 import { paths } from "./paths";
+import { isDefenceEligible } from "@/lib/project-stages";
 
 const projectsCol = () =>
   collection(getDb(), paths.projects).withConverter(projectConverter);
@@ -37,16 +38,26 @@ export async function getProject(
  */
 export function getSupervisorProjectsPage(
   supervisorId: string,
-  status: ProjectStatus | ProjectStatus[],
+  status: ProjectStatus,
   params?: PageParams,
 ): Promise<Page<ProjectDoc>> {
   const q = query(
     projectsCol(),
     where("supervisorId", "==", supervisorId),
-    where("status", Array.isArray(status) ? "in" : "==", status),
+    where("status", "==", status),
     orderBy("lastActivityAt", "desc"),
   );
   return fetchPage(q, params);
+}
+
+export async function getDefenceEligibleProjectsPage(supervisorId: string, params: PageParams): Promise<Page<ProjectDoc>> {
+  let cursor = params.cursor;
+  for (;;) {
+    const page = await getSupervisorProjectsPage(supervisorId, "approved", { ...params, cursor });
+    const items = page.items.filter(isDefenceEligible);
+    if (items.length || !page.hasMore || !page.cursor) return { ...page, items };
+    cursor = page.cursor;
+  }
 }
 
 /**

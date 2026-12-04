@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { isCalendarDate } from "@/lib/dates";
+import { isDefenceEligible } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 
-type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status" | "finalApproved">;
+type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus">;
 const format = new Intl.DateTimeFormat("en-NG", { dateStyle: "long", timeZone: "Africa/Lagos" });
 
 export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
@@ -24,7 +25,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
   const [saving, setSaving] = useState(false);
   const date = draft ?? current;
   const inputId = `project-defence-date-${project.id}`;
-  const eligible = Boolean(project.finalApproved) && project.status !== "archived";
+  const eligible = isDefenceEligible(project);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -48,7 +49,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
       <CardHeader><CardTitle>Project defence</CardTitle></CardHeader>
       <CardContent className="min-w-0 space-y-3 text-sm">
         <p className={eligible ? "font-semibold text-primary" : "font-semibold"}>{eligible ? "Eligible for defence" : "Not yet eligible for defence"}</p>
-        {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Final project approval is required.</p>}
+        {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Defence requires five approved chapters, final project approval and an On track status.</p>}
         {eligible && current && <p><time dateTime={current}>{format.format(new Date(`${current}T00:00:00+01:00`))}</time></p>}
         {eligible && !current && !canEdit && <p>No project defence date set.</p>}
         {canEdit && eligible && (

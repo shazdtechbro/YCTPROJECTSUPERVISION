@@ -1,4 +1,4 @@
-import { activeStageDeadline, isProjectStage, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
+import { activeStageDeadline, isDefenceEligible, isProjectStage, stageLabel, stageNeedsSubmission } from "@/lib/project-stages";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
 import { isCalendarDate } from "@/lib/dates";
 import { NextResponse, type NextRequest } from "next/server";
@@ -440,8 +440,8 @@ export async function PATCH(
       if (defenceDate !== null && !isCalendarDate(defenceDate)) {
         return NextResponse.json({ error: "Enter a valid defence date." }, { status: 400 });
       }
-      if (defenceDate !== null && !project.finalApproved) {
-        return NextResponse.json({ error: "Approve the final project before setting a defence date." }, { status: 409 });
+      if (defenceDate !== null && !isDefenceEligible(project)) {
+        return NextResponse.json({ error: "Defence requires five approved chapters, final project approval and an On track status." }, { status: 409 });
       }
       patch.defenseDate = defenceDate;
       if (defenceDate !== (project.defenseDate ?? null)) {
@@ -483,6 +483,10 @@ export async function PATCH(
     }
 
     batch.set(projectRef, patch, { merge: true });
+
+    if ("defenseDate" in patch && Object.keys(patch).length === 2 && project.finalApproved) {
+      return NextResponse.json({ status: "ok", milestone: { status: project.milestoneStatus, reason: project.milestoneReason } });
+    }
 
     const before = project.milestoneStatus;
     const verdict = await applyMilestone(batch, projectRef, {

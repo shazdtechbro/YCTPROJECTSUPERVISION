@@ -16,7 +16,7 @@ import { StatCardsSkeleton } from "@/components/shared/skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
-import { activeStageDeadline, currentStage, PROJECT_STAGES, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
+import { activeStageDeadline, currentStage, isDefenceEligible, PROJECT_STAGES, stageNeedsSubmission, stageLabel } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 import { ProjectRequestForm } from "@/components/student/project-request-form";
 import { ProjectActivityLog } from "@/components/shared/project-activity-log";
@@ -36,7 +36,7 @@ export default function StudentDashboardPage() {
       <PageHeader title="Dashboard" />
       <MatricNumberSetup />
       <div className="mb-5"><OfficialDefence startedAt={project.data?.createdAt?.toMillis?.()} actualProgress={project.data?.progressPct} /></div>
-      {project.data?.finalApproved && project.data.defenseDate && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
+      {project.data?.defenseDate && isDefenceEligible(project.data) && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
 
       <QueryState
         phase={project.phase}
