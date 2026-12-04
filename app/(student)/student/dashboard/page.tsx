@@ -36,7 +36,7 @@ export default function StudentDashboardPage() {
       <PageHeader title="Dashboard" />
       <MatricNumberSetup />
       <div className="mb-5"><OfficialDefence startedAt={project.data?.createdAt?.toMillis?.()} actualProgress={project.data?.progressPct} /></div>
-      {project.data?.defenseDate && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
+      {project.data?.finalApproved && project.data.defenseDate && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
 
       <QueryState
         phase={project.phase}

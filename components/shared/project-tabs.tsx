@@ -14,7 +14,6 @@ import { TicketList } from "./ticket-list";
 import { SubmissionList } from "./submission-list";
 import { FeedbackPanel } from "./feedback-panel";
 import { currentStage } from "@/lib/project-stages";
-import { ProposalDateControl } from "./proposal-date-control";
 import { ProjectDefenceDate } from "./project-defence-date";
 import { ProjectWorkflowPanel } from "./project-workflow-panel";
 import {
@@ -106,7 +105,7 @@ function Inner({
               ]}
               title={
                 <span className="flex flex-wrap items-center gap-2">
-                  {project.data.title}
+                  <span className="min-w-0 break-words">{project.data.title}</span>
                   <StatusBadge status={project.data.milestoneStatus} />
                 </span>
               }
@@ -128,9 +127,10 @@ function Inner({
                   <CardContent className="space-y-5 p-5">
                     <div>
                       <p className="text-2xs uppercase tracking-wide text-muted-foreground">
-                        Overview
+                        Project topic
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                      <h2 className="mt-1 break-words font-semibold">{project.data.title}</h2>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
                         {project.data.abstract}
                       </p>
                     </div>
@@ -169,17 +169,10 @@ function Inner({
                       />
                     </div>
                     {project.data.memberMatricNumbers?.length ? <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Project team</p><ul className="mt-2 flex flex-wrap gap-2">{project.data.memberMatricNumbers.map((matric, index) => <li key={`${matric}-${index}`} className="rounded-full bg-secondary px-3 py-1 text-sm">{project.data?.memberNames?.[index] ?? "Student"}{matric ? ` · ${matric}` : ""}</li>)}</ul></div> : null}
-                    {role === "supervisor" && (
-                      <ProposalDateControl
-                        projectId={projectId}
-                        current={project.data.proposalDate ?? null}
-                        onSaved={() => setNonce((n) => n + 1)}
-                      />
-                    )}
                   </CardContent>
                 </Card>
-                <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
                 <ProjectWorkflowPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
+                <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
                 </div>
               </TabsContent>
 

@@ -440,6 +440,9 @@ export async function PATCH(
       if (defenceDate !== null && !isCalendarDate(defenceDate)) {
         return NextResponse.json({ error: "Enter a valid defence date." }, { status: 400 });
       }
+      if (defenceDate !== null && !project.finalApproved) {
+        return NextResponse.json({ error: "Approve the final project before setting a defence date." }, { status: 409 });
+      }
       patch.defenseDate = defenceDate;
       if (defenceDate !== (project.defenseDate ?? null)) {
         const title = defenceDate ? `Project defence date set for ${defenceDate}` : "Project defence date cleared";

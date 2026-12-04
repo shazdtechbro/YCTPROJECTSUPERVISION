@@ -66,7 +66,11 @@
 
 @layer base {
   * { @apply border-border; }
-  html { -webkit-tap-highlight-color: transparent; }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-x: none;
+    overflow-x: clip;
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-size: 15px;
@@ -98,6 +102,18 @@
   .scrollbar-thin { scrollbar-width: thin; scrollbar-color: #e7e2d5 transparent; }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+@media (max-width: 767px) {
+  main input:not([type="checkbox"]):not([type="radio"]), main select, main textarea {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  main input[type="date"], main input[type="time"] {
+    display: block;
+    appearance: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

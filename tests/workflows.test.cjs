@@ -850,6 +850,10 @@ test("official defence uses Lagos time and recalculates chapter targets when the
 test("assigned supervisor can set or clear a project defence date after final approval", async () => {
   const change = (defenseDate) => routes.patch.PATCH(req({ defenseDate }), params);
   const project = db.data.get("projects/p");
+  user = supervisor();
+  project.finalApproved = false;
+  assert.equal((await change("2027-02-15")).status, 409);
+  user = student();
   project.finalApproved = true;
   project.status = "approved";
   assert.equal((await change("2027-02-15")).status, 403);

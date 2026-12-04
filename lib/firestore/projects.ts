@@ -37,13 +37,13 @@ export async function getProject(
  */
 export function getSupervisorProjectsPage(
   supervisorId: string,
-  status: ProjectStatus,
+  status: ProjectStatus | ProjectStatus[],
   params?: PageParams,
 ): Promise<Page<ProjectDoc>> {
   const q = query(
     projectsCol(),
     where("supervisorId", "==", supervisorId),
-    where("status", "==", status),
+    where("status", Array.isArray(status) ? "in" : "==", status),
     orderBy("lastActivityAt", "desc"),
   );
   return fetchPage(q, params);

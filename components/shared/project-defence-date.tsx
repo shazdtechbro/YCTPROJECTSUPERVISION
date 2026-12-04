@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 import { isCalendarDate } from "@/lib/dates";
 import type { ProjectDoc } from "@/lib/types";
 
-type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status">;
+type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status" | "finalApproved">;
 const format = new Intl.DateTimeFormat("en-NG", { dateStyle: "long", timeZone: "Africa/Lagos" });
 
 export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
@@ -24,6 +24,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
   const [saving, setSaving] = useState(false);
   const date = draft ?? current;
   const inputId = `project-defence-date-${project.id}`;
+  const eligible = Boolean(project.finalApproved) && project.status !== "archived";
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -44,20 +45,19 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
 
   return (
     <Card>
-      <CardHeader><CardTitle>Project defence date</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        {current
-          ? <p className="font-semibold"><time dateTime={current}>{format.format(new Date(`${current}T00:00:00+01:00`))}</time></p>
-          : <p>No date set for this project.</p>}
-        {canEdit && project.status !== "archived" && (
+      <CardHeader><CardTitle>Project defence</CardTitle></CardHeader>
+      <CardContent className="min-w-0 space-y-3 text-sm">
+        <p className={eligible ? "font-semibold text-primary" : "font-semibold"}>{eligible ? "Eligible for defence" : "Not yet eligible for defence"}</p>
+        {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Final project approval is required.</p>}
+        {eligible && current && <p><time dateTime={current}>{format.format(new Date(`${current}T00:00:00+01:00`))}</time></p>}
+        {eligible && !current && !canEdit && <p>No project defence date set.</p>}
+        {canEdit && eligible && (
           <form onSubmit={save} className="space-y-3">
-            <p>This date applies to this project only.</p>
-            <div className="max-w-sm space-y-1">
+            <div className="min-w-0 max-w-sm space-y-1">
               <Label htmlFor={inputId}>Defence date</Label>
               <Input id={inputId} type="date" className="min-w-0 max-w-full" value={date} disabled={saving} onChange={(event) => setDraft(event.target.value)} />
             </div>
-            <p className="text-muted-foreground">To clear the date, empty the field and save.</p>
-            <Button loading={saving} disabled={saving || date === current}>Save project defence date</Button>
+            <Button loading={saving} disabled={saving || date === current}>{!date && current ? "Clear defence date" : "Save defence date"}</Button>
           </form>
         )}
       </CardContent>
