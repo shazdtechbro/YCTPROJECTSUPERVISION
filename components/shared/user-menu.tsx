@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { LogOut, UserRound, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -101,6 +102,7 @@ export function UserMenu({
           ))}
         </div>
         <DropdownMenuSeparator />
+        {role === "student" && <DropdownMenuItem asChild><Link href="/student/settings">Account settings</Link></DropdownMenuItem>}
         <DropdownMenuItem
           disabled={busy}
           onSelect={(event) => {

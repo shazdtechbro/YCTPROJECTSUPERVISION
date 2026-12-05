@@ -1,28 +1,31 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarClock, GraduationCap, User } from "lucide-react";
 
-import { getProject } from "@/lib/firestore";
+import { getProject, subscribeProject } from "@/lib/firestore";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "./query-state";
 import { EmptyState } from "./empty-state";
 import { PageHeader } from "./page-header";
-import { StatusBadge } from "./status-badge";
+import { StatusBadge, TopicStatusBadge } from "./status-badge";
 import { TicketList } from "./ticket-list";
-import { SubmissionList } from "./submission-list";
+import { FocusedSubmission, SubmissionList } from "./submission-list";
 import { FeedbackPanel } from "./feedback-panel";
 import { currentStage } from "@/lib/project-stages";
+import { LateRegistrationFlag, LateRegistrationPanel } from "./late-registration";
+import { lateRegistrationBlocksChapters } from "@/lib/late-registration";
 import { ProjectDefenceDate } from "./project-defence-date";
 import { ProjectWorkflowPanel } from "./project-workflow-panel";
+import { ProjectReminder } from "./project-reminder";
+import { Reassignment } from "./reassignment";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,16 +65,26 @@ function Inner({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const initial = (params.get("tab") as Tab) || "overview";
-  const [tab, setTab] = useState<Tab>(
-    TABS.includes(initial) ? initial : "overview"
-  );
+  const requestedTab = params.get("tab") as Tab | null;
+  const tab: Tab = requestedTab && TABS.includes(requestedTab) ? requestedTab : "overview";
   const [nonce, setNonce] = useState(0);
 
   const project = useAsyncData(() => getProject(projectId), [projectId, nonce]);
+  const retryProject = project.retry;
+  useEffect(() => {
+    let first = true;
+    return subscribeProject(projectId, { next: () => {
+      if (first) first = false;
+      else retryProject();
+    }, error: retryProject });
+  }, [projectId, retryProject]);
+  useEffect(() => {
+    if (project.phase === "ready" && window.location.hash) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    }
+  }, [project.phase]);
 
   function changeTab(t: string) {
-    setTab(t as Tab);
     const q = new URLSearchParams(params.toString());
     q.set("tab", t);
     router.replace(`?${q.toString()}`, { scroll: false });
@@ -107,17 +120,18 @@ function Inner({
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 break-words">{project.data.title}</span>
                   <StatusBadge status={project.data.milestoneStatus} />
+                  <TopicStatusBadge status={project.data.topicStatus} />
+                  <LateRegistrationFlag status={project.data.lateRegistrationStatus} />
                 </span>
               }
               description={project.data.milestoneReason}
-              actions={role === "hod" && tab !== "feedback" ? <Button onClick={() => changeTab("feedback")}>Open submission comments</Button> : undefined}
             />
 
             <Tabs value={tab} onValueChange={changeTab}>
               <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="submissions">Submissions</TabsTrigger>
-                <TabsTrigger value="feedback">{role === "hod" ? "Submission comments" : "Feedback"}</TabsTrigger>
+                <TabsTrigger value="feedback">Comment</TabsTrigger>
                 <TabsTrigger value="tickets">Tasks and activity</TabsTrigger>
               </TabsList>
 
@@ -171,6 +185,9 @@ function Inner({
                     {project.data.memberMatricNumbers?.length ? <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Project team</p><ul className="mt-2 flex flex-wrap gap-2">{project.data.memberMatricNumbers.map((matric, index) => <li key={`${matric}-${index}`} className="rounded-full bg-secondary px-3 py-1 text-sm">{project.data?.memberNames?.[index] ?? "Student"}{matric ? ` · ${matric}` : ""}</li>)}</ul></div> : null}
                   </CardContent>
                 </Card>
+                <LateRegistrationPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
+                {role === "hod" && <ProjectReminder key={projectId} projectId={projectId} supervisorId={project.data.supervisorId} supervisorName={project.data.supervisorName} />}
+                {role === "hod" && <Reassignment key={projectId} project={project.data} role="hod" onChanged={() => setNonce(n => n + 1)} />}
                 <ProjectWorkflowPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
                 <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
                 </div>
@@ -181,15 +198,18 @@ function Inner({
               </TabsContent>
 
               <TabsContent value="submissions" className="mt-4">
-                <SubmissionList
+                {role === "supervisor" && params.get("submission") ? (
+                  <FocusedSubmission project={project.data} submissionId={params.get("submission")!} onChanged={() => setNonce(n => n + 1)} />
+                ) : <SubmissionList
                   projectId={projectId}
                   projectTopic={project.data.title}
                   allChaptersApproved={project.data.chapterStatuses?.length === 5 && project.data.chapterStatuses.every(s => s === "approved")}
                   canUpload={role === "student" && !project.data.finalApproved}
-                  chapterWorkAllowed={(project.data.topicStatus ?? "approved") === "approved"}
+                  chapterWorkAllowed={(project.data.topicStatus ?? "approved") === "approved" && !lateRegistrationBlocksChapters(project.data.lateRegistrationStatus)}
+                  chapterLockReason={lateRegistrationBlocksChapters(project.data.lateRegistrationStatus) ? "Chapter uploads require supervisor approval of your late registration." : undefined}
                   onProjectChanged={() => setNonce(n => n + 1)}
                   canReview={role === "supervisor"}
-                />
+                />}
               </TabsContent>
 
               <TabsContent value="feedback" className="mt-4">

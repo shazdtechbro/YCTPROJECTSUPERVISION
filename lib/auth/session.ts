@@ -9,7 +9,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { DecodedIdToken } from "firebase-admin/auth";
 
-import { getAdminAuth } from "@/lib/firebase-admin";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import type { AuthClaims, Role } from "@/lib/types";
 
 export const SESSION_COOKIE = "__session";
@@ -44,7 +44,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!token) return null;
   try {
     const decoded = await getAdminAuth().verifySessionCookie(token, true);
-    return toSessionUser(decoded);
+    const user = toSessionUser(decoded);
+    if (user?.role === "student" && (await getAdminDb().doc(`users/${user.uid}`).get()).get("deactivated") === true) return null;
+    return user;
   } catch {
     return null;
   }

@@ -2,6 +2,7 @@ import { activeStageDeadline, isDefenceEligible, isProjectStage, isStageDeadline
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
 import { isCalendarDate } from "@/lib/dates";
 import { formatProjectTitle } from "@/lib/project-title";
+import { LATE_REGISTRATION_MESSAGES } from "@/lib/late-registration";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 
@@ -10,8 +11,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { canReadProject } from "@/lib/server/project-access";
 import { applyMilestone, loadProjectAdmin } from "@/lib/server/project-writes";
 import { defenceInstant } from "@/lib/defence-schedule";
-import { loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus } from "@/lib/milestone";
+import { departmentDefenceRef, firstDefencePublication, isLateStudent, loadDepartmentDefence } from "@/lib/server/department-defence";
+import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
 import { Timestamp } from "firebase-admin/firestore";
 
 export const runtime = "nodejs";
@@ -33,6 +34,7 @@ export async function GET(
 
   const schedule = await loadDepartmentDefence(p.department);
   const verdict = computeMilestoneStatus({
+    ...projectMilestoneInputs(p),
     defenseDate: p.defenseDate ?? null,
     officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
     projectStartedAt: p.createdAt instanceof Timestamp ? p.createdAt.toDate() : null,
@@ -97,8 +99,20 @@ export async function PATCH(
       ? project.memberIds
       : [project.studentId];
     const batch = tx as unknown as WriteBatch;
-    const notifyMembers = (title: string, actorName: string) => {
-      for (const memberId of members) {
+    async function refreshProgress(changes: Partial<typeof project>) {
+      if (!project) return;
+      const verdict = await applyMilestone(batch, projectRef, { ...project, ...changes });
+      const before = project.milestoneStatus;
+      if (project.supervisorId && before !== verdict.status) {
+        batch.set(db.doc(`dashboard_stats/${project.supervisorId}`), {
+          overdueCount: FieldValue.increment(Number(verdict.status === "stalled") - Number(before === "stalled")),
+          byMilestoneStatus: { [before]: FieldValue.increment(-1), [verdict.status]: FieldValue.increment(1) },
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+    }
+    const notifyMembers = (title: string, actorName: string, recipients = members) => {
+      for (const memberId of recipients) {
         const notification = db
           .collection(`users/${memberId}/notifications`)
           .doc();
@@ -112,6 +126,27 @@ export async function PATCH(
         });
       }
     };
+
+    if ("lateRegistrationDecision" in body) {
+      if (!isSupervisor) return NextResponse.json({ error: "Only the assigned supervisor can review this registration." }, { status: 403 });
+      const decision = body.lateRegistrationDecision;
+      if (decision !== "approved" && decision !== "declined") return NextResponse.json({ error: "Choose Approve or Decline." }, { status: 400 });
+      if (project.lateRegistrationStatus === decision) return NextResponse.json({ status: "ok" });
+      if (project.finalApproved || project.lateRegistrationStatus !== "pending") return NextResponse.json({ error: "There is no pending registration to decide." }, { status: 409 });
+      const reason = decision === "declined" && typeof body.reason === "string" ? body.reason.trim().slice(0, 1000) : "";
+      batch.set(projectRef, {
+        lateRegistrationStatus: decision, lateRegistrationDecidedAt: FieldValue.serverTimestamp(),
+        lateRegistrationDecidedBy: user.uid, updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      if (reason) batch.set(projectRef.collection("registration_decisions").doc("latest"), { reason });
+      batch.set(projectRef.collection("activity").doc(), {
+        kind: "project", title: `Late registration ${decision}`, actorId: user.uid,
+        actorName: user.name ?? "Supervisor", createdAt: FieldValue.serverTimestamp(),
+      });
+      notifyMembers(LATE_REGISTRATION_MESSAGES[decision], user.name ?? "Supervisor",
+        project.lateRegistrationStudentIds?.filter(uid => members.includes(uid)) ?? members);
+      return NextResponse.json({ status: "ok" });
+    }
 
     if (
       project.finalApproved &&
@@ -182,7 +217,7 @@ export async function PATCH(
       const value = body.topicStatus;
       if (
         !isSupervisor ||
-        !["pending", "approved", "declined"].includes(String(value))
+        (value !== "pending" && value !== "approved" && value !== "declined")
       ) {
         return NextResponse.json(
           { error: "Only the assigned supervisor can decide a project topic." },
@@ -198,12 +233,6 @@ export async function PATCH(
         {
           topicStatus: value,
           topicDecisionNote: note,
-          milestoneReason:
-            value === "approved"
-              ? "Topic approved. Chapter work may begin."
-              : value === "declined"
-                ? "Topic declined. Review the supervisor's feedback."
-                : "Topic awaiting supervisor review.",
           updatedAt: FieldValue.serverTimestamp(),
           lastActivityAt: FieldValue.serverTimestamp(),
         },
@@ -224,6 +253,7 @@ export async function PATCH(
         note,
         createdAt: FieldValue.serverTimestamp(),
       });
+      await refreshProgress({ topicStatus: value });
       return NextResponse.json({ status: "ok", topicStatus: value });
     }
 
@@ -257,12 +287,25 @@ export async function PATCH(
           partner.get("department") !== project.department || partner.get("projectId"))) {
         return NextResponse.json({ error: "A project can have four unassigned student partners from your department." }, { status: 409 });
       }
+      const lateStudentIds = project.lateRegistrationStudentIds ?? [];
+      const latePartner = adding && isLateStudent(partner, firstDefencePublication(await tx.get(departmentDefenceRef(project.department))));
+      if (latePartner && project.lateRegistrationStatus && project.lateRegistrationStatus !== "pending") {
+        return NextResponse.json({ error: "This project already has a late-registration decision. Contact your supervisor before adding another late registration." }, { status: 409 });
+      }
       const nextPartners = adding ? [...memberIds.slice(1), partnerId] : memberIds.slice(1).filter((id) => id !== partnerId);
       const profiles = await Promise.all(nextPartners.map((id) => tx.get(db.doc(`users/${id}`))));
+      const registrationOpened = latePartner && !project.lateRegistrationStatus;
+      const registrationCleared = !adding && project.lateRegistrationStatus === "pending" && lateStudentIds.length === 1 && lateStudentIds[0] === partnerId;
+      if (registrationOpened || registrationCleared) {
+        await refreshProgress({ lateRegistrationStatus: registrationOpened ? "pending" : undefined });
+      }
       batch.set(projectRef, {
         memberIds: [project.studentId, ...nextPartners],
         memberNames: [project.studentName, ...profiles.map((p) => p.get("displayName") ?? "Student")],
         memberMatricNumbers: [project.studentMatricNumber ?? project.memberMatricNumbers?.[0] ?? "", ...profiles.map((p) => p.get("matricNumber") ?? "")],
+        ...(latePartner ? { lateRegistrationStatus: "pending", lateRegistrationStudentIds: FieldValue.arrayUnion(partnerId) } : {}),
+        ...(registrationCleared ? { lateRegistrationStatus: FieldValue.delete(), lateRegistrationStudentIds: FieldValue.delete() } :
+          !adding && project.lateRegistrationStatus === "pending" ? { lateRegistrationStudentIds: FieldValue.arrayRemove(partnerId) } : {}),
         updatedAt: FieldValue.serverTimestamp(),
         lastActivityAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -278,6 +321,13 @@ export async function PATCH(
         kind: "project", title, href: adding ? `/student/project/${project.id}` : "/student/dashboard",
         actorName: user.name ?? "Project lead", read: false, createdAt: FieldValue.serverTimestamp(),
       });
+      if (latePartner && project.supervisorId) {
+        batch.set(db.collection(`users/${project.supervisorId}/notifications`).doc(), {
+          kind: "project", title: `Late registration needs approval: ${project.title}`,
+          href: `/supervisor/projects/${project.id}#late-registration`,
+          actorName: user.name ?? "Project lead", read: false, createdAt: FieldValue.serverTimestamp(),
+        });
+      }
       return NextResponse.json({ status: "ok" });
     }
 
@@ -311,6 +361,7 @@ export async function PATCH(
         kind: "deadline", title, actorId: user.uid, actorName: user.name ?? "Supervisor",
         createdAt: FieldValue.serverTimestamp(),
       });
+      await refreshProgress({ stageDeadlines: { ...project.stageDeadlines, [input.stage]: input.date } });
       return NextResponse.json({ status: "ok" });
     }
 
@@ -444,6 +495,9 @@ export async function PATCH(
         note,
         createdAt: FieldValue.serverTimestamp(),
       });
+      if (decision === "approved" && project.extensionStage) {
+        await refreshProgress({ stageDeadlines: { ...project.stageDeadlines, [project.extensionStage]: project.extensionRequestedUntil ?? null } });
+      }
       return NextResponse.json({ status: "ok", extensionStatus: decision });
     }
 
@@ -512,8 +566,8 @@ export async function PATCH(
     });
     if (before !== verdict.status) {
       const delta =
-        (verdict.status !== "on_track" ? 1 : 0) -
-        (before !== "on_track" ? 1 : 0);
+        (verdict.status === "stalled" ? 1 : 0) -
+        (before === "stalled" ? 1 : 0);
       batch.set(
         db.doc(`dashboard_stats/${project.supervisorId}`),
         {

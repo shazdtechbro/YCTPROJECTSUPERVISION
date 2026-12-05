@@ -5,6 +5,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { DEPARTMENTS } from "@/lib/constants";
 import type { Role } from "@/lib/types";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
+import { departmentDefenceRef, hasPublishedDefence } from "@/lib/server/department-defence";
 
 export const runtime = "nodejs";
 
@@ -88,6 +89,7 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getAdminDb();
+  const lateRegistration = role === "student" && hasPublishedDefence(await departmentDefenceRef(department).get());
   const userRef = db.doc(`users/${uid}`);
   if ((await userRef.get()).exists) {
     return NextResponse.json(
@@ -114,6 +116,7 @@ export async function POST(req: NextRequest) {
     ...(verifiedEmail?.endsWith("@students.project-supervision.invalid") ? { authEmail: verifiedEmail } : {}),
     role,
     department,
+    ...(lateRegistration ? { lateRegistration: true } : {}),
     ...(matricNumber ? { matricNumber } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -137,7 +140,7 @@ export async function POST(req: NextRequest) {
       pendingSubmissions: 0,
       openTickets: 0,
       avgResponseHours: null,
-      byMilestoneStatus: { on_track: 0, behind: 0, stalled: 0 },
+      byMilestoneStatus: { on_track: 0, behind: 0, stalled: 0, not_started: 0 },
       lastActivityAt: FieldValue.serverTimestamp(),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),

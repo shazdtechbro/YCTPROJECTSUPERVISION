@@ -7,7 +7,8 @@
  */
 import { expectedChapterProgress } from "@/lib/defence-schedule";
 import { MILESTONE_THRESHOLDS as T } from "@/lib/constants";
-import type { MilestoneStatus } from "@/lib/types";
+import { activeStageDeadline, PROJECT_STAGES, stageStatus } from "@/lib/project-stages";
+import type { MilestoneStatus, ProjectDoc } from "@/lib/types";
 
 export interface MilestoneInputs {
   /** yyyy-mm-dd, or null if no defense scheduled yet. */
@@ -24,6 +25,9 @@ export interface MilestoneInputs {
   /** Whether a `final` submission has been approved. */
   finalApproved: boolean;
   now?: Date;
+  actionableDeadline?: string | null;
+  waitingForReview?: boolean;
+  lateRegistration?: boolean;
 }
 
 export interface MilestoneVerdict {
@@ -33,89 +37,43 @@ export interface MilestoneVerdict {
 
 const DAY = 86_400_000;
 
-function daysBetween(a: Date, b: Date): number {
-  return (a.getTime() - b.getTime()) / DAY;
+export function projectMilestoneInputs(project: Pick<ProjectDoc, "chapterStatuses" | "proposalStatus" | "stageDeadlines" | "lateRegistrationStatus" | "finalApproved" | "topicStatus" | "finalSubmissionStatus"> & { status?: ProjectDoc["status"] }) {
+  const actionableDeadline = PROJECT_STAGES.flatMap(stage => {
+    const date = activeStageDeadline(project, stage);
+    return date ? [date] : [];
+  }).sort()[0];
+  return {
+    actionableDeadline,
+    waitingForReview: project.status === "submitted" || project.finalSubmissionStatus === "pending_review" || project.topicStatus === "pending" ||
+      PROJECT_STAGES.some(stage => stageStatus(project, stage) === "in_review"),
+    lateRegistration: Boolean(project.lateRegistrationStatus),
+  };
 }
 
-export function computeMilestoneStatus(
-  input: MilestoneInputs
-): MilestoneVerdict {
+export function computeMilestoneStatus(input: MilestoneInputs): MilestoneVerdict {
   const now = input.now ?? new Date();
-  const {
-    defenseDate,
-    lastSubmissionDate,
-    lastActivityDate,
-    ticketsLast30Days,
-    finalApproved,
-  } = input;
-
-  // 1. Stalled — nothing has happened on the project in a long time.
-  if (
-    lastActivityDate &&
-    daysBetween(now, lastActivityDate) > T.stalledInactivityDays
-  ) {
-    return {
-      status: "stalled",
-      reason: `No activity for ${Math.floor(
-        daysBetween(now, lastActivityDate)
-      )} days`,
-    };
+  if (input.finalApproved) return { status: "on_track", reason: "Final project approved" };
+  if (input.actionableDeadline && now >= new Date(`${input.actionableDeadline}T23:59:59.999+01:00`)) {
+    return { status: "stalled", reason: "A submission deadline has passed." };
   }
-  if (!lastActivityDate) {
-    return { status: "stalled", reason: "No activity recorded yet" };
+  const defence = input.defenseDate ? new Date(`${input.defenseDate}T23:59:59+01:00`) : input.officialDefenceAt ?? null;
+  if (input.lateRegistration && (input.chapterProgress ?? 0) === 0) {
+    return { status: "behind", reason: "Late registration. Chapter work is still outstanding." };
   }
-
-  // 2. Behind — defense pressure without matching progress.
-  const defense = defenseDate ? new Date(`${defenseDate}T23:59:59+01:00`) : input.officialDefenceAt ?? null;
-  if (defense) {
-    const daysToDefense = daysBetween(defense, now);
-
-    if (daysToDefense < 0 && !finalApproved) {
-      return {
-        status: "behind",
-        reason: "Defense date has passed with no approved final",
-      };
-    }
-    if (
-      daysToDefense >= 0 &&
-      daysToDefense <= T.finalDueWindowDays &&
-      !finalApproved
-    ) {
-      return {
-        status: "behind",
-        reason: `Defense in ${Math.ceil(
-          daysToDefense
-        )} days, final not approved`,
-      };
-    }
-    if (input.projectStartedAt && input.chapterProgress !== undefined && !finalApproved) {
-      const expected = expectedChapterProgress(input.projectStartedAt, defense, now);
-      if (input.chapterProgress < expected) {
-        return { status: "behind", reason: `Chapter progress is ${input.chapterProgress}%. Aim for ${expected}% by today to stay on track for defence.` };
-      }
-    }
-    if (
-      daysToDefense <= T.behindDaysToDefense &&
-      (!lastSubmissionDate ||
-        daysBetween(now, lastSubmissionDate) > T.behindDaysToDefense)
-    ) {
-      return {
-        status: "behind",
-        reason: `Defense approaching with no recent submission`,
-      };
+  if (input.waitingForReview) {
+    return defence || input.actionableDeadline
+      ? { status: "on_track", reason: "Waiting for supervisor review." }
+      : { status: "not_started", reason: "Waiting for supervisor review." };
+  }
+  if (defence) {
+    const days = (defence.getTime() - now.getTime()) / DAY;
+    if (days <= T.finalDueWindowDays) return { status: "behind", reason: "Final approval is still outstanding near defence." };
+    if (input.projectStartedAt && input.chapterProgress !== undefined &&
+        input.chapterProgress < expectedChapterProgress(input.projectStartedAt, defence, now)) {
+      return { status: "behind", reason: "Chapter progress is behind the defence schedule." };
     }
   }
-
-  // 3. Behind — supervision cadence has dried up.
-  if (
-    ticketsLast30Days < T.minTicketsPer30Days &&
-    daysBetween(now, lastActivityDate) > 10
-  ) {
-    return {
-      status: "behind",
-      reason: "No activities recorded in the last 30 days",
-    };
-  }
-
-  return { status: "on_track", reason: "On schedule" };
+  return defence || input.actionableDeadline
+    ? { status: "on_track", reason: "On schedule" }
+    : { status: "not_started", reason: "Schedule not set" };
 }

@@ -10,8 +10,8 @@
  * use so importing this during SSR / `next build` prerender doesn't throw.
  */
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore, type Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -43,6 +43,7 @@ function assertConfig(): void {
 let cachedApp: FirebaseApp | undefined;
 let cachedAuth: Auth | undefined;
 let cachedDb: Firestore | undefined;
+const localEmulators = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_YCT_TEST_EMULATORS === "true";
 
 export function getFirebaseApp(): FirebaseApp {
   if (cachedApp) return cachedApp;
@@ -55,9 +56,17 @@ export function getFirebaseApp(): FirebaseApp {
 }
 
 export function getFirebaseAuth(): Auth {
-  return (cachedAuth ??= getAuth(getFirebaseApp()));
+  if (!cachedAuth) {
+    cachedAuth = getAuth(getFirebaseApp());
+    if (localEmulators) connectAuthEmulator(cachedAuth, "http://127.0.0.1:9099");
+  }
+  return cachedAuth;
 }
 
 export function getDb(): Firestore {
-  return (cachedDb ??= getFirestore(getFirebaseApp()));
+  if (!cachedDb) {
+    cachedDb = getFirestore(getFirebaseApp());
+    if (localEmulators) connectFirestoreEmulator(cachedDb, "127.0.0.1", 8080);
+  }
+  return cachedDb;
 }

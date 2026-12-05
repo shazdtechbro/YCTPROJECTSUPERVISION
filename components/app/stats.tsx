@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useInView, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 
@@ -8,22 +9,24 @@ import { cn } from "@/lib/utils";
 import { CountUp, EASE } from "./motion";
 
 export function StatCard({
-  label, value, icon: Icon, sub, dark, suffix,
-}: { label: string; value: number | string; icon: LucideIcon; sub?: string; dark?: boolean; suffix?: string }) {
-  return (
-    <div className={cn("rounded-[20px] p-4 shadow-card md:p-5", dark ? "bg-brand-900 text-white" : "border border-line bg-card")}>
+  label, value, icon: Icon, sub, dark, suffix, href, overdue,
+}: { label: string; value: number | string; icon: LucideIcon; sub?: string; dark?: boolean; suffix?: string; href?: string; overdue?: boolean }) {
+  const inverse = dark || overdue;
+  const tile = (
+    <div className={cn("rounded-[20px] p-4 shadow-card md:p-5", overdue ? "bg-[#A62020] text-white" : dark ? "bg-brand-900 text-white" : "border border-line bg-card")}>
       <div className="flex items-start justify-between gap-2">
-        <span className={cn("text-[13px] font-medium leading-snug", dark ? "text-white/75" : "text-ink-2")}>{label}</span>
-        <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", dark ? "bg-card/10 text-sun-400" : "bg-cream-2 text-ink-2")}>
+        <span className={cn("text-[13px] font-medium leading-snug", inverse ? "text-white/90" : "text-ink-2")}>{label}</span>
+        <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", inverse ? "bg-white/15 text-white" : "bg-cream-2 text-ink-2")}>
           <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
         </span>
       </div>
       <div className="mt-2 font-display text-[28px] font-extrabold tracking-tight md:text-[34px]">
         <CountUp value={value} suffix={suffix} />
       </div>
-      {sub && <div className={cn("mt-0.5 text-xs", dark ? "text-white/70" : "text-ink-3")}>{sub}</div>}
+      {sub && <div className={cn("mt-0.5 text-xs", inverse ? "text-white/85" : "text-ink-3")}>{sub}</div>}
     </div>
   );
+  return href ? <Link className="block rounded-[20px] focus-visible:ring-2 hover:shadow-card" href={href}>{tile}</Link> : tile;
 }
 
 /** Animated circular progress (0-100). */
@@ -58,9 +61,9 @@ export function ProgressRing({ value, size = 120, stroke = 10, label }: { value:
 }
 
 /** Thin progress bar that grows from 0; colour follows health. */
-export function ProgressBar({ value, tone = "green" }: { value: number; tone?: "green" | "amber" | "red" }) {
+export function ProgressBar({ value, tone = "green" }: { value: number; tone?: "green" | "amber" | "red" | "neutral" }) {
   const reduce = useReducedMotion();
-  const color = tone === "red" ? "bg-stalled" : tone === "amber" ? "bg-sun-400" : "bg-brand-700";
+  const color = tone === "red" ? "bg-stalled" : tone === "amber" ? "bg-sun-400" : tone === "neutral" ? "bg-muted-foreground" : "bg-brand-700";
   const v = Math.max(0, Math.min(100, value));
   return (
     <div className="h-2 overflow-hidden rounded-full bg-cream-2" role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
@@ -76,7 +79,7 @@ export function ProgressBar({ value, tone = "green" }: { value: number; tone?: "
   );
 }
 
-export const toneOf = (s: string) => (s === "stalled" ? "red" : s === "behind" ? "amber" : "green") as "green" | "amber" | "red";
+export const toneOf = (s: string) => (s === "stalled" ? "red" : s === "behind" ? "amber" : s === "not_started" ? "neutral" : "green");
 
 const AV = ["bg-sun-300", "bg-brand-200", "bg-[#8EC5E8]", "bg-[#F6B8A8]", "bg-[#D6C8F5]"];
 export function Initials({ name, size = "md", className }: { name: string; size?: "sm" | "md" | "lg"; className?: string }) {

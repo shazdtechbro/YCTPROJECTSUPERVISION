@@ -10,7 +10,10 @@ service cloud.firestore {
 
     // ---- helpers ---------------------------------------------------------
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && (
+        request.auth.token.get('role', '') != 'student' ||
+        !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('deactivated', false)
+      );
     }
     function role() {
       return request.auth.token.role;
@@ -65,17 +68,17 @@ service cloud.firestore {
 
       // Profile self-service only. Role / department / supervisorId are
       // provisioned by the Admin SDK and are immutable from the client.
-      allow update: if request.auth.uid == uid
+      allow update: if isSignedIn() && request.auth.uid == uid
         && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'department', 'supervisorId', 'projectId', 'uid', 'matricNumber', 'email']);
+              .hasAny(['role', 'department', 'supervisorId', 'projectId', 'uid', 'matricNumber', 'email', 'lateRegistration', 'createdAt', 'deactivated']);
       allow create, delete: if false; // Admin SDK only.
 
       // ---- users/{uid}/notifications/{id} ------------------------------
       // Written only by API routes (Admin SDK). The owner may read the feed
       // and flip `read` -> true; nothing else.
       match /notifications/{notificationId} {
-        allow read: if request.auth.uid == uid;
-        allow update: if request.auth.uid == uid
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow update: if isSignedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['read']);
         allow create, delete: if false;

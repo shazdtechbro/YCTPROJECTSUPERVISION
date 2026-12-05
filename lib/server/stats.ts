@@ -59,6 +59,7 @@ export async function recomputeSupervisorStats(
     on_track: 0,
     behind: 0,
     stalled: 0,
+    not_started: 0,
   };
   let activeProjects = 0;
   let overdueCount = 0;
@@ -71,9 +72,9 @@ export async function recomputeSupervisorStats(
     const p = doc.data();
     if (p.status === "active") activeProjects += 1;
     openTickets += p.openTicketCount ?? 0;
-    const ms = (p.milestoneStatus ?? "on_track") as MilestoneStatus;
+    const ms = (p.milestoneStatus ?? "not_started") as MilestoneStatus;
     byMilestoneStatus[ms] += 1;
-    if (ms !== "on_track") overdueCount += 1;
+    if (ms === "stalled") overdueCount += 1;
 
     const subs = await db
       .collection(`projects/${doc.id}/submissions`)

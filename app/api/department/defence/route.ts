@@ -3,7 +3,8 @@ import { FieldValue } from "firebase-admin/firestore";
 
 import { getSessionUser } from "@/lib/auth/session";
 import { isDefenceSchedule } from "@/lib/defence-schedule";
-import { departmentDefenceRef, loadDepartmentDefence } from "@/lib/server/department-defence";
+import { departmentDefenceRef, hasPublishedDefence, loadDepartmentDefence } from "@/lib/server/department-defence";
+import { getAdminDb } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,14 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Enter a valid defence date and time." }, { status: 400 });
   }
   const { date, time } = schedule;
-  await departmentDefenceRef(user.department).set({ date, time, updatedBy: user.uid, updatedAt: FieldValue.serverTimestamp() });
+  const ref = departmentDefenceRef(user.department);
+  await getAdminDb().runTransaction(async (tx) => {
+    const previous = await tx.get(ref);
+    const firstPublication = !hasPublishedDefence(previous) && !previous.get("firstPublishedAt");
+    tx.set(ref, {
+      date, time, updatedBy: user.uid, updatedAt: FieldValue.serverTimestamp(),
+      ...(firstPublication ? { firstPublishedAt: FieldValue.serverTimestamp() } : {}),
+    }, { merge: true });
+  });
   return NextResponse.json({ schedule: { date, time } });
 }

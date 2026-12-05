@@ -11,6 +11,7 @@ import "server-only";
  * Init is deferred to first use (not module load) so that `next build`'s
  * page-data collection doesn't crash on machines/CI without the key.
  */
+import { generateKeyPairSync } from "node:crypto";
 import {
   getApps,
   initializeApp,
@@ -49,6 +50,20 @@ function loadServiceAccount(): ServiceAccount {
   }
 }
 
+function emulatorApp(): App {
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  if (!projectId?.startsWith("demo-")) throw new Error("Use a demo Firebase project for emulator testing.");
+  // The Auth emulator accepts locally signed custom tokens for matric sign-in.
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return initializeApp({
+    projectId,
+    credential: cert({
+      projectId, clientEmail: `firebase-admin@${projectId}.iam.gserviceaccount.com`,
+      privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    }),
+  });
+}
+
 let cachedApp: App | undefined;
 
 function getAdminApp(): App {
@@ -56,7 +71,10 @@ function getAdminApp(): App {
   cachedApp =
     getApps().length > 0
       ? getApps()[0]
-      : initializeApp({ credential: cert(loadServiceAccount()) });
+      : process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_YCT_TEST_EMULATORS === "true" &&
+          process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:8080" && process.env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:9099"
+          ? emulatorApp()
+          : initializeApp({ credential: cert(loadServiceAccount()) });
   return cachedApp;
 }
 

@@ -1,7 +1,7 @@
 import type { SubmissionDoc } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 export function ReviewFeedback({ submission: s }: { submission: SubmissionDoc }) {
-  if (!s.reviewFeedback && !s.revisionDueDate && !(s.kind === "final" && s.grade != null)) return <p className="text-sm text-muted-foreground">No supervisor feedback yet.</p>;
+  if (!s.reviewFeedback && !s.revisionDueDate && !(s.kind === "final" && s.grade != null)) return null;
   return <section className="space-y-2 rounded-md bg-secondary/50 p-3 text-sm" aria-label="Supervisor feedback">
     <h3 className="font-semibold">Supervisor feedback</h3>
     {s.reviewFeedback && <p className="whitespace-pre-wrap break-words">{s.reviewFeedback}</p>}

@@ -9,6 +9,7 @@ import { queueNotification } from "@/lib/server/notify";
 import { bumpDailyActivity } from "@/lib/server/activity";
 import { projectHref } from "@/lib/routes";
 import type { SubmissionKind } from "@/lib/types";
+import { lateRegistrationBlocksChapters } from "@/lib/late-registration";
 
 export const runtime = "nodejs";
 
@@ -109,6 +110,9 @@ export async function POST(
     const subKind = KINDS.includes(kind as SubmissionKind)
       ? (kind as SubmissionKind)
       : "other";
+    if (subKind !== "proposal" && lateRegistrationBlocksChapters(project.lateRegistrationStatus)) {
+      return NextResponse.json({ error: "Your supervisor must approve your late registration before you can upload chapters." }, { status: 409 });
+    }
     if (
       (project.topicStatus ?? "approved") !== "approved" &&
       subKind !== "proposal"
@@ -156,7 +160,7 @@ export async function POST(
 
     const subRef = subsCol.doc();
     const batch = tx as unknown as WriteBatch;
-    const chapterStatuses: string[] = Array.isArray(project.chapterStatuses)
+    const chapterStatuses: import("@/lib/types").ChapterStatus[] = Array.isArray(project.chapterStatuses)
       ? [...project.chapterStatuses]
       : [
           "not_started",
@@ -205,6 +209,7 @@ export async function POST(
         submissionCount: version,
         chapterStatuses,
         ...(subKind === "proposal" ? { proposalStatus: "in_review", latestProposalSubmissionId: subRef.id } : {}),
+        ...(subKind === "final" ? { finalSubmissionStatus: "pending_review" } : {}),
         ...(chapterNumber
           ? { latestChapterSubmissionIds: { [chapterNumber]: subRef.id } }
           : {}),
@@ -216,6 +221,9 @@ export async function POST(
     const before = project.milestoneStatus;
     const verdict = await applyMilestone(batch, projectRef, {
       ...project,
+      chapterStatuses,
+      ...(subKind === "proposal" ? { proposalStatus: "in_review" } : {}),
+      ...(subKind === "final" ? { finalSubmissionStatus: "pending_review" } : {}),
       progressPct,
       lastSubmissionAt: FieldValue.serverTimestamp() as never,
       lastActivityAt: FieldValue.serverTimestamp() as never,
@@ -226,14 +234,14 @@ export async function POST(
     queueNotification(batch, db, project.supervisorId, {
       kind: "submission",
       title: `${user.name ?? "Student"} submitted "${title.trim()}" (v${version})`,
-      href: projectHref("supervisor", params.projectId),
+      href: projectHref("supervisor", params.projectId) + `?tab=submissions&submission=${encodeURIComponent(subRef.id)}`,
       actorName: user.name ?? "",
     });
 
     if (before !== verdict.status) {
       const delta =
-        (verdict.status !== "on_track" ? 1 : 0) -
-        (before !== "on_track" ? 1 : 0);
+        (verdict.status === "stalled" ? 1 : 0) -
+        (before === "stalled" ? 1 : 0);
       bumpStats(
         batch,
         db,

@@ -58,6 +58,8 @@ export const api = {
       progressPct: number;
       abstract: string;
       status: string;
+      lateRegistrationDecision: "approved" | "declined";
+      reason: string;
     }>
   ) => req<{ milestone: { status: MilestoneStatus; reason: string } }>(
     `/api/projects/${projectId}`,

@@ -39,13 +39,18 @@ export async function POST(req: NextRequest) {
     const profile = await db.doc(`users/${index.get("uid")}`).get();
     if (
       !profile.exists ||
+      profile.get("deactivated") === true ||
       profile.get("role") !== "student" ||
       typeof (profile.get("authEmail") || profile.get("email")) !== "string"
     )
       return invalid();
     // Firebase verifies the password and applies its credential-abuse protections.
+    const identity = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_YCT_TEST_EMULATORS === "true" &&
+      process.env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:9099"
+      ? "http://127.0.0.1:9099/identitytoolkit.googleapis.com"
+      : "https://identitytoolkit.googleapis.com";
     const response = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+      `${identity}/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
-import { StatusBadge } from "@/components/shared/status-badge";
+import { LateRegistrationFlag } from "@/components/shared/late-registration";
+import { StatusBadge, TopicStatusBadge } from "@/components/shared/status-badge";
 import { Initials, ProgressBar, toneOf } from "./stats";
 import { Stagger, StaggerItem } from "./motion";
 import { formatDate, formatRelativeTime } from "@/lib/format";
@@ -20,6 +21,7 @@ export function ProjectCard({ p, href, showSupervisor = true, showStage = false 
         <h3 className="line-clamp-2 font-semibold leading-snug text-primary underline decoration-primary/40 underline-offset-4">{p.title}</h3>
         <StatusBadge status={p.milestoneStatus} />
       </div>
+      {(p.lateRegistrationStatus || p.topicStatus) && <div className="mt-2 flex flex-wrap gap-2"><TopicStatusBadge status={p.topicStatus} /><LateRegistrationFlag status={p.lateRegistrationStatus} /></div>}
       <div className="mt-3 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
         <Initials name={p.studentName} size="sm" />
         <span className="truncate">{p.studentName}{showSupervisor && <span className="text-ink-3"> · {p.supervisorName}</span>}</span>
@@ -34,10 +36,10 @@ export function ProjectCard({ p, href, showSupervisor = true, showStage = false 
   );
 }
 
-export function ProjectGrid({ items, hrefFor, showSupervisor, showStage }: { items: ProjectDoc[]; hrefFor: (p: ProjectDoc) => string; showSupervisor?: boolean; showStage?: boolean }) {
+export function ProjectGrid({ items, hrefFor, showSupervisor, showStage, actions }: { items: ProjectDoc[]; hrefFor: (p: ProjectDoc) => string; showSupervisor?: boolean; showStage?: boolean; actions?: (p: ProjectDoc) => React.ReactNode }) {
   return (
     <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {items.map((p) => <StaggerItem key={p.id}><ProjectCard p={p} href={hrefFor(p)} showSupervisor={showSupervisor} showStage={showStage} /></StaggerItem>)}
+      {items.map((p) => <StaggerItem key={p.id} className="flex flex-col gap-2"><div className="flex-1"><ProjectCard p={p} href={hrefFor(p)} showSupervisor={showSupervisor} showStage={showStage} /></div>{actions?.(p)}</StaggerItem>)}
     </Stagger>
   );
 }
@@ -57,6 +59,7 @@ export function ProjectTable({ items, hrefFor, showSupervisor = true, showStage 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4">{p.title}</p>
                 <p className="truncate text-xs text-ink-3">{p.studentName}{showStage && <span className="md:hidden"> · {currentStage(p).label}</span>}</p>
+                {(p.lateRegistrationStatus || p.topicStatus) && <div className="mt-1 flex flex-wrap gap-2"><TopicStatusBadge status={p.topicStatus} /><LateRegistrationFlag status={p.lateRegistrationStatus} /></div>}
                 <div className="mt-2 flex items-center gap-2 md:hidden"><StatusBadge status={p.milestoneStatus} /><span className="flex-1"><ProgressBar value={p.progressPct} tone={toneOf(p.milestoneStatus)} /></span></div>
               </div>
               <span className="hidden truncate text-sm text-ink-2 md:block">{showSupervisor ? p.supervisorName : p.studentName}</span>

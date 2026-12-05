@@ -41,6 +41,7 @@ export function ProjectWorkflowPanel({
   );
   const [revisedTopic, setRevisedTopic] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const stages = project.chapterStatuses ?? [
     "not_started",
@@ -52,15 +53,14 @@ export function ProjectWorkflowPanel({
 
   async function change(action: () => Promise<unknown>, success: string) {
     setBusy(true);
+    setSaveError("");
     try {
       await action();
       toast.success(success);
       setNote("");
       onChanged();
     } catch (error) {
-      toast.error("Could not update project", {
-        description: (error as Error).message,
-      });
+      setSaveError(error instanceof Error ? error.message : "Could not save the change.");
     } finally {
       setBusy(false);
     }
@@ -69,12 +69,13 @@ export function ProjectWorkflowPanel({
   const topicStatus = project.topicStatus ?? "approved";
   return (
     <div className="space-y-5">
+      {saveError && <p role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{saveError}</p>}
       <section className="rounded-lg border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold">Project topic approval</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              <span className="font-medium capitalize text-foreground">
+              <span className={`chip ${topicStatus === "approved" ? "bg-brand-50 text-brand-700" : topicStatus === "declined" ? "bg-[#A62020] text-white" : "bg-sun-100 text-behind"}`}>
                 {topicStatus === "pending" ? "Waiting for supervisor approval" : topicStatus === "declined" ? "Needs a revised topic" : "Approved"}
               </span>
             </p>
@@ -255,7 +256,7 @@ export function ProjectWorkflowPanel({
         </form>
       )}
 
-      {role !== "hod" && !project.finalApproved && (extensionStatus || (role === "student" && openStages.length > 0)) && (
+      {role !== "hod" && !project.finalApproved && (editingStage || extensionStatus) && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
           <div>
             <h2 className="font-semibold">{extensionStage ? `${stageLabel(extensionStage)} deadline extension` : "Deadline extension"}</h2>
@@ -268,6 +269,7 @@ export function ProjectWorkflowPanel({
                   : `Request ${extensionStatus}. ${project.extensionDecisionNote ?? ""}`}
               </p>
             )}
+            {!extensionStatus && <p className="mt-1 text-sm text-muted-foreground">No deadline extension requested for this stage.</p>}
             {extensionStatus && project.extensionReason && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{project.extensionReason}</p>}
             {role === "student" && openStages.length > 0 && !availableStages.length && (
               <p className="text-sm text-muted-foreground">Ask your supervisor to set a deadline before requesting more time.</p>

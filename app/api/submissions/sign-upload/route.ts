@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  let body: { projectId?: string; submissionId?: string; fileName?: string };
+  let body: { projectId?: string; submissionId?: string; fileName?: string; kind?: string };
   try {
     body = await req.json();
   } catch {
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!(await canUploadSubmission(user, projectId))) {
+  if (!(await canUploadSubmission(user, projectId, body.kind))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

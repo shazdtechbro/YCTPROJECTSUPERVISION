@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useDashboardWork } from "@/hooks/use-dashboard-work";
 import { AlertTriangle, BarChart3, Clock, FolderKanban, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/auth-context";
@@ -20,14 +21,15 @@ import { EmptyAllCaughtUp } from "@/components/illustrations";
 import type { ActivityPointDoc, DashboardStatsDoc, ProjectDoc } from "@/lib/types";
 
 export default function HodDashboard() {
-  const { claims } = useAuth();
+  const { claims, user } = useAuth();
+  const work = useDashboardWork(user?.uid ?? "");
   const dept = claims.department ?? "";
 
   const rollups = useAsyncData<DashboardStatsDoc[]>(() => getDepartmentDashboardStats(dept), [dept]);
   const activity = useAsyncData<ActivityPointDoc[]>(() => getDepartmentActivity(dept, 30), [dept]);
   const attention = useAsyncData<ProjectDoc[]>(async () => {
     const page = await getDepartmentProjectsPage(dept, "all", { pageSize: 60 });
-    return page.items.filter((p) => p.milestoneStatus !== "on_track").slice(0, 5);
+    return page.items.filter((p) => p.milestoneStatus === "behind" || p.milestoneStatus === "stalled" || p.lateRegistrationStatus === "pending").slice(0, 5);
   }, [dept]);
 
   const list = rollups.data ?? [];
@@ -61,13 +63,19 @@ export default function HodDashboard() {
         empty={<EmptyState icon={BarChart3} title="No supervision data yet" description="Numbers appear once supervisors have active projects in the department." />}
       >
         <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-          <StaggerItem><StatCard dark label="Supervisors" value={list.length} icon={Users} sub={totals.idle ? `${totals.idle} with no projects yet` : "All have projects"} /></StaggerItem>
-          <StaggerItem><StatCard label="Active projects" value={totals.active} icon={FolderKanban} sub={`${totals.onTrack} on track`} /></StaggerItem>
-          <StaggerItem><StatCard label="Overdue items" value={totals.overdue} icon={AlertTriangle} sub="Across the department" /></StaggerItem>
+          <StaggerItem><StatCard dark label="Supervisors" value={list.length} icon={Users} href="/hod/supervisors" sub={totals.idle ? `${totals.idle} with no projects yet` : "All have projects"} /></StaggerItem>
+          <StaggerItem><StatCard label="Active projects" value={work.data?.active.length ?? "—"} icon={FolderKanban} href="/hod/work?filter=active" /></StaggerItem>
+          <StaggerItem><StatCard label="Overdue projects" value={work.data?.overdue.length ?? "—"} icon={AlertTriangle} overdue={Boolean(work.data?.overdue.length)} href="/hod/work?filter=overdue" /></StaggerItem>
           <StaggerItem><StatCard label="Avg. response" value={avg == null ? "No replies yet" : `${avg}h`} icon={Clock} sub="Time to first reply" /></StaggerItem>
         </Stagger>
       </QueryState>
 
+      {Boolean((work.data?.registrations.length ?? 0) + (work.data?.unassigned.length ?? 0)) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/hod/work?filter=registrations">Late registrations</Link>}
+      {Boolean(work.data?.reassignments.length) && <p className="mt-3"><Link className="font-medium text-primary underline" href="/hod/work?filter=reassignments">Reassignment requests ({work.data?.reassignments.length})</Link></p>}
+      {Boolean(work.data?.accountDeletions.length) && <details className="mt-3 rounded-lg border bg-card p-4">
+        <summary className="cursor-pointer font-semibold">Account deletion requests ({work.data?.accountDeletions.length})</summary>
+        <ul className="mt-2 space-y-1 text-sm">{work.data?.accountDeletions.map(request => <li key={request.id}>Student reference {request.id}</li>)}</ul>
+      </details>}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_340px]">
         <Reveal>
           <SectionCard title="Supervision activity · last 30 days">

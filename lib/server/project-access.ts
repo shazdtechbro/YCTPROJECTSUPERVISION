@@ -2,12 +2,14 @@ import "server-only";
 
 import { getAdminDb } from "@/lib/firebase-admin";
 import type { SessionUser } from "@/lib/auth/session";
+import { lateRegistrationBlocksChapters, type LateRegistrationStatus } from "@/lib/late-registration";
 
 interface ProjectAccessDoc {
   studentId: string;
   memberIds?: string[];
   supervisorId: string;
   department: string;
+  lateRegistrationStatus?: LateRegistrationStatus;
 }
 
 async function loadProject(
@@ -16,12 +18,13 @@ async function loadProject(
   const snap = await getAdminDb().doc(`projects/${projectId}`).get();
   if (!snap.exists) return null;
   const d = snap.data() as Partial<ProjectAccessDoc>;
-  if (!d.studentId || !d.supervisorId || !d.department) return null;
+  if (!d.studentId || !d.department) return null;
   return {
     studentId: d.studentId,
     memberIds: d.memberIds,
-    supervisorId: d.supervisorId,
+    supervisorId: d.supervisorId ?? "",
     department: d.department,
+    lateRegistrationStatus: d.lateRegistrationStatus,
   };
 }
 
@@ -43,8 +46,10 @@ export async function canReadProject(
 export async function canUploadSubmission(
   user: SessionUser,
   projectId: string,
+  kind?: string,
 ): Promise<boolean> {
   if (user.role !== "student") return false;
   const p = await loadProject(projectId);
-  return !!p && (p.studentId === user.uid || !!p.memberIds?.includes(user.uid));
+  return !!p && (p.studentId === user.uid || !!p.memberIds?.includes(user.uid)) &&
+    (kind === "proposal" || !lateRegistrationBlocksChapters(p.lateRegistrationStatus));
 }

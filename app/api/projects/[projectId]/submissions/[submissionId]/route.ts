@@ -108,7 +108,7 @@ export async function PATCH(
         { status: 409 },
       );
     const projectRef = db.doc(`projects/${params.projectId}`);
-    const chapterStatuses: string[] = Array.isArray(project.chapterStatuses)
+    const chapterStatuses: import("@/lib/types").ChapterStatus[] = Array.isArray(project.chapterStatuses)
       ? [...project.chapterStatuses]
       : [
           "not_started",
@@ -225,6 +225,7 @@ export async function PATCH(
           extensionDecisionNote: "",
         } : {}),
         ...(sub.kind === "proposal" ? { proposalStatus: next === "pending_review" ? "in_review" : next } : {}),
+        ...(sub.kind === "final" ? { finalSubmissionStatus: next } : {}),
         progressPct,
         lastActivityAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -255,14 +256,17 @@ export async function PATCH(
     const before = project.milestoneStatus;
     const verdict = await applyMilestone(batch, projectRef, {
       ...project,
+      chapterStatuses,
+      ...(sub.kind === "proposal" ? { proposalStatus: next === "pending_review" ? "in_review" : next } : {}),
+      ...(sub.kind === "final" ? { finalSubmissionStatus: next } : {}),
       progressPct,
       finalApproved,
       lastActivityAt: FieldValue.serverTimestamp() as never,
     });
     if (before !== verdict.status) {
       const delta =
-        (verdict.status !== "on_track" ? 1 : 0) -
-        (before !== "on_track" ? 1 : 0);
+        (verdict.status === "stalled" ? 1 : 0) -
+        (before === "stalled" ? 1 : 0);
       batch.set(
         db.doc(`dashboard_stats/${project.supervisorId}`),
         {

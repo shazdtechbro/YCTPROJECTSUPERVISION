@@ -21,7 +21,7 @@ export interface AuthClaims {
   department: string;
 }
 
-export type MilestoneStatus = "on_track" | "behind" | "stalled";
+export type MilestoneStatus = "on_track" | "behind" | "stalled" | "not_started";
 export type ProjectStatus = "active" | "submitted" | "approved" | "archived";
 export type TicketStatus = "open" | "in_progress" | "blocked" | "done";
 export type TicketPriority = "low" | "medium" | "high";
@@ -54,6 +54,7 @@ export interface DocBase {
 }
 
 export interface UserDoc extends DocBase {
+  lateRegistration?: boolean;
   uid: string;
   displayName: string;
   email: string;
@@ -68,6 +69,11 @@ export interface UserDoc extends DocBase {
 }
 
 export interface ProjectDoc extends DocBase {
+  lateRegistrationStatus?: import("./late-registration").LateRegistrationStatus;
+  lateRegistrationStudentIds?: string[];
+  lateRegistrationDecidedBy?: string;
+  lateRegistrationDecidedAt?: Timestamp;
+  reassignmentRequestedBy?: string | null;
   title: string;
   topicStatus?: TopicStatus;
   topicDecisionNote?: string;
@@ -77,6 +83,7 @@ export interface ProjectDoc extends DocBase {
   chapterStatuses?: ChapterStatus[];
   proposalStatus?: ChapterStatus;
   latestProposalSubmissionId?: string;
+  finalSubmissionStatus?: SubmissionStatus;
   stageDeadlines?: Partial<Record<import('./project-stages').ProjectStage, string | null>>;
   extensionStage?: import('./project-stages').ProjectStage | null;
   extensionReason?: string;

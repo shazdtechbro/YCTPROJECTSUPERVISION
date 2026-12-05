@@ -2,6 +2,7 @@
 
 import { OfficialDefence } from "@/components/shared/official-defence";
 
+import { useDashboardWork } from "@/hooks/use-dashboard-work";
 import { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Clock, FileClock, FolderKanban, Ticket, Users } from "lucide-react";
@@ -26,6 +27,7 @@ import { cn } from "@/lib/utils";
 export default function SupervisorDashboard() {
   const { user } = useAuth();
   const uid = user?.uid ?? "";
+  const work = useDashboardWork(uid);
   const stats = useAsyncData(() => getDashboardStats(uid), [uid]);
 
   return (
@@ -44,9 +46,10 @@ export default function SupervisorDashboard() {
         skeleton={<StatCardsSkeleton count={4} />}
         empty={<EmptyState icon={FolderKanban} title="No projects yet" description="Use New project to get started." />}
       >
-        {stats.data && <Stats stats={stats.data} />}
+        {stats.data && <Stats stats={stats.data} work={work.data} />}
       </QueryState>
 
+      {Boolean(work.data?.registrations.length) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/supervisor/work?filter=registrations">Late registration approvals ({work.data?.registrations.length})</Link>}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_360px]">
         <Queue uid={uid} />
         {stats.data && <HealthDonut stats={stats.data} />}
@@ -55,12 +58,12 @@ export default function SupervisorDashboard() {
   );
 }
 
-function Stats({ stats }: { stats: DashboardStatsDoc }) {
+function Stats({ stats, work }: { stats: DashboardStatsDoc; work: ReturnType<typeof useDashboardWork>["data"] }) {
   return (
     <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-      <StaggerItem><StatCard dark label="Active projects" value={stats.activeProjects} icon={FolderKanban} /></StaggerItem>
-      <StaggerItem><StatCard label="Pending reviews" value={stats.pendingSubmissions} icon={FileClock} /></StaggerItem>
-      <StaggerItem><StatCard label="Overdue" value={stats.overdueCount} icon={AlertTriangle} sub={`${stats.openTickets} open tasks`} /></StaggerItem>
+      <StaggerItem><StatCard dark label="Active projects" value={work?.active.length ?? "—"} icon={FolderKanban} href="/supervisor/work?filter=active" /></StaggerItem>
+      <StaggerItem><StatCard label="Pending reviews" value={work?.pending.length ?? "—"} icon={FileClock} href="/supervisor/work?filter=pending" /></StaggerItem>
+      <StaggerItem><StatCard label="Overdue projects" value={work?.overdue.length ?? "—"} icon={AlertTriangle} overdue={Boolean(work?.overdue.length)} href="/supervisor/work?filter=overdue" /></StaggerItem>
       <StaggerItem><StatCard label="Avg. response" value={stats.avgResponseHours == null ? "No replies yet" : `${stats.avgResponseHours}h`} icon={Clock} sub="Time to first reply" /></StaggerItem>
     </Stagger>
   );
@@ -76,7 +79,7 @@ function Queue({ uid }: { uid: string }) {
   const [seg, setSeg] = useState<(typeof SEGMENTS)[number]["key"]>("attention");
   const data = useAsyncData<ProjectDoc[]>(async () => (await getSupervisorProjectsPage(uid, "active", { pageSize: 40 })).items, [uid]);
   const items = (data.data ?? [])
-    .filter((p) => (seg === "attention" ? p.milestoneStatus !== "on_track" : seg === "tickets" ? p.openTicketCount > 0 : true))
+    .filter((p) => (seg === "attention" ? (p.milestoneStatus === "behind" || p.milestoneStatus === "stalled" || p.topicStatus === "pending" || p.lateRegistrationStatus === "pending") : seg === "tickets" ? p.openTicketCount > 0 : true))
     .sort((a, b) => (b.lastActivityAt?.toMillis?.() ?? 0) - (a.lastActivityAt?.toMillis?.() ?? 0))
     .slice(0, 8);
 

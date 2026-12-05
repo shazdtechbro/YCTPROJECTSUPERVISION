@@ -10,7 +10,7 @@ import {
 import { getAdminDb } from "@/lib/firebase-admin";
 import { defenceInstant } from "@/lib/defence-schedule";
 import { loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus } from "@/lib/milestone";
+import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
 import type { ProjectDoc } from "@/lib/types";
 
 export interface AdminProject extends Omit<ProjectDoc, "id"> {
@@ -49,11 +49,19 @@ export async function applyMilestone(
     | "ticketsLast30Days"
     | "finalApproved"
     | "milestoneStatus"
+    | "proposalStatus"
+    | "chapterStatuses"
+    | "stageDeadlines"
+    | "lateRegistrationStatus"
+    | "topicStatus"
+    | "finalSubmissionStatus"
+    | "status"
   >,
   now = new Date()
 ) {
   const schedule = await loadDepartmentDefence(project.department);
   const verdict = computeMilestoneStatus({
+    ...projectMilestoneInputs(project),
     defenseDate: project.defenseDate ?? null,
     officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
     projectStartedAt: tsToDate(project.createdAt),

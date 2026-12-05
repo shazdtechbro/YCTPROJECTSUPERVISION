@@ -1,0 +1,78 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
+import { getSessionUser } from "@/lib/auth/session";
+import { getAdminDb } from "@/lib/firebase-admin";
+import { queueNotification } from "@/lib/server/notify";
+import type { ProjectDoc } from "@/lib/types";
+
+type Context = { params: { projectId: string } };
+
+export async function GET(_: NextRequest, { params }: Context) {
+  const user = await getSessionUser();
+  if (user?.role !== "hod") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const db = getAdminDb();
+  const project = await db.doc(`projects/${params.projectId}`).get();
+  if (project.get("department") !== user.department || !project.get("reassignmentRequestedBy")) {
+    return NextResponse.json({ error: "No reassignment request is available." }, { status: 404 });
+  }
+  const staff = await db.collection("users").where("department", "==", user.department).get();
+  return NextResponse.json({ supervisors: staff.docs.filter(s => s.get("role") === "supervisor" && s.id !== project.get("supervisorId"))
+    .map(s => ({ id: s.id, name: s.get("displayName") as string })) });
+}
+
+export async function POST(req: NextRequest, { params }: Context) {
+  const user = await getSessionUser();
+  if (!user || user.role === "student") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const input = await req.json().catch(() => null);
+  const incoming = input?.supervisorId;
+  if (user.role === "hod" && (typeof incoming !== "string" || !/^[\w-]{1,128}$/.test(incoming))) {
+    return NextResponse.json({ error: "Choose a receiving supervisor." }, { status: 400 });
+  }
+  const db = getAdminDb();
+  const ref = db.doc(`projects/${params.projectId}`);
+  return db.runTransaction(async tx => {
+    const record = await tx.get(ref);
+    const project = record.data() as ProjectDoc | undefined;
+    if (!project || project.department !== user.department) return NextResponse.json({ error: "Project unavailable." }, { status: 404 });
+    if (project.status === "archived") return NextResponse.json({ error: "This project is archived." }, { status: 409 });
+    if (user.role === "supervisor") {
+      if (project.supervisorId !== user.uid) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!project.reassignmentRequestedBy) {
+        tx.set(ref, { reassignmentRequestedBy: user.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.create(ref.collection("activity").doc(), { kind: "membership", title: "Supervisor reassignment requested", actorId: user.uid, createdAt: FieldValue.serverTimestamp() });
+      }
+      return NextResponse.json({ status: "pending" });
+    }
+    if (!project.reassignmentRequestedBy && project.supervisorId === incoming) return NextResponse.json({ status: "reassigned" });
+    if (!project.reassignmentRequestedBy || project.reassignmentRequestedBy !== project.supervisorId || project.supervisorId === incoming ||
+        input.expectedSupervisorId !== project.supervisorId) {
+      return NextResponse.json({ error: "The assignment changed. Refresh the project and try again." }, { status: 409 });
+    }
+    const recipient = await tx.get(db.doc(`users/${incoming}`));
+    if (recipient.get("department") !== user.department || recipient.get("role") !== "supervisor") {
+      return NextResponse.json({ error: "Choose a supervisor in your department." }, { status: 400 });
+    }
+    const memberIds = project.memberIds?.length ? project.memberIds : [project.studentId];
+    const members = await Promise.all(memberIds.map(id => tx.get(db.doc(`users/${id}`))));
+    const supervisorName = recipient.get("displayName") as string;
+    tx.set(ref, { supervisorId: incoming, supervisorName, reassignmentRequestedBy: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    members.forEach((member, index) => {
+      if (member.get("projectId") === params.projectId) tx.set(db.doc(`users/${memberIds[index]}`), { supervisorId: incoming }, { merge: true });
+    });
+    for (const [staffId, sign] of [[project.supervisorId, -1], [incoming, 1]] as const) {
+      tx.set(db.doc(`dashboard_stats/${staffId}`), {
+        activeProjects: FieldValue.increment(project.status === "active" ? sign : 0),
+        overdueCount: FieldValue.increment(project.milestoneStatus === "stalled" ? sign : 0),
+        byMilestoneStatus: { [project.milestoneStatus]: FieldValue.increment(sign) },
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    tx.create(ref.collection("activity").doc(), { kind: "membership", title: `Project reassigned to ${supervisorName}`, actorId: user.uid, createdAt: FieldValue.serverTimestamp() });
+    queueNotification(tx as unknown as WriteBatch, db, incoming, {
+      kind: "project", title: project.lateRegistrationStatus === "pending" ? "Assigned project has a late registration to review" : "A project has been assigned to you",
+      href: `/supervisor/projects/${params.projectId}${project.lateRegistrationStatus === "pending" ? "#late-registration" : ""}`,
+      actorName: user.name ?? "Head of Department",
+    });
+    return NextResponse.json({ status: "reassigned" });
+  });
+}

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { FileText, Download, Eye, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
-import { getSubmissionsPage } from "@/lib/firestore";
+import { getSubmission, getSubmissionsPage } from "@/lib/firestore";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import { QueryState } from "./query-state";
 import { EmptyState } from "./empty-state";
@@ -19,19 +20,36 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CommentThread } from "./comment-thread";
 import { ReviewFeedback } from "./review-feedback";
-import type { SubmissionDoc, SubmissionStatus } from "@/lib/types";
+import type { ProjectDoc, SubmissionDoc, SubmissionStatus } from "@/lib/types";
+
+export function FocusedSubmission({ project, submissionId, onChanged }: { project: ProjectDoc; submissionId: string; onChanged: () => void }) {
+  const submission = useAsyncData(() => /^[\w-]{1,128}$/.test(submissionId) ? getSubmission(project.id, submissionId) : Promise.resolve(null), [project.id, submissionId]);
+  return <div className="space-y-3">
+    <Link className="text-sm font-medium text-primary underline" href={`/supervisor/projects/${project.id}?tab=submissions`}>All submissions</Link>
+    <QueryState phase={submission.phase} error={submission.error} onRetry={submission.retry} skeleton={<p>Loading submission…</p>} empty={<p>This submission is unavailable.</p>}>
+      {submission.data && <ul className="rounded-lg border bg-card">
+        <SubmissionRow key={`${submission.data.id}-${submission.data.status}`} projectId={project.id} projectTopic={project.title}
+          submission={submission.data} versions={[submission.data]} canReview canUpload={false}
+          allChaptersApproved={project.chapterStatuses?.length === 5 && project.chapterStatuses.every(status => status === "approved")}
+          onChanged={() => { submission.retry(); onChanged(); }} />
+      </ul>}
+    </QueryState>
+  </div>;
+}
 export function SubmissionList({
   projectId,
   canUpload = false,
   canReview = false,
   projectTopic,
   chapterWorkAllowed = true,
+  chapterLockReason,
   allChaptersApproved = false,
   onProjectChanged,
 }: {
   projectId: string;
   projectTopic: string;
   chapterWorkAllowed?: boolean;
+  chapterLockReason?: string;
   allChaptersApproved?: boolean;
   onProjectChanged?: () => void;
   canUpload?: boolean;
@@ -50,7 +68,7 @@ export function SubmissionList({
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-4">
           <p className="max-w-prose text-sm text-muted-foreground">
             {!chapterWorkAllowed
-              ? "Chapter uploads open after topic approval."
+              ? chapterLockReason ?? "Chapter uploads open after topic approval."
               : allChaptersApproved
                 ? "Your final project is ready to upload."
                 : "Final submission opens after all five chapters are approved."}

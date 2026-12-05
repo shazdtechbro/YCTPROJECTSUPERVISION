@@ -40,6 +40,7 @@ export async function uploadSubmissionFile(params: {
   projectId: string;
   submissionId: string;
   file: File;
+  kind?: string;
   onProgress?: (percent: number) => void;
 }): Promise<UploadedSubmissionFile> {
   const { projectId, submissionId, file, onProgress } = params;
@@ -50,7 +51,7 @@ export async function uploadSubmissionFile(params: {
   const signRes = await fetch("/api/submissions/sign-upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, submissionId, fileName: file.name }),
+    body: JSON.stringify({ projectId, submissionId, fileName: file.name, kind: params.kind }),
   });
   if (!signRes.ok) {
     throw new Error(

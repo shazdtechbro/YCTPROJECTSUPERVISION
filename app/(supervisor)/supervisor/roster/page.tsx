@@ -12,6 +12,7 @@ import { CardGridSkeleton } from "@/components/shared/skeletons";
 import { ProjectGrid } from "@/components/app/project-list";
 import { NewProjectDialog } from "@/components/shared/new-project-dialog";
 import { Button } from "@/components/ui/button";
+import { Reassignment } from "@/components/shared/reassignment";
 
 export default function SupervisorRoster() {
   const { user } = useAuth();
@@ -41,7 +42,7 @@ export default function SupervisorRoster() {
           />
         }
       >
-        <ProjectGrid items={query.items} hrefFor={(p) => `/supervisor/projects/${p.id}`} showSupervisor={false} />
+        <ProjectGrid items={query.items} hrefFor={(p) => `/supervisor/projects/${p.id}`} showSupervisor={false} actions={project => <Reassignment project={project} role="supervisor" onChanged={query.retry} />} />
         {query.hasMore && (
           <div className="mt-3 flex justify-center">
             <Button

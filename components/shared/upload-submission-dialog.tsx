@@ -86,6 +86,7 @@ export function UploadSubmissionDialog({
         projectId,
         submissionId,
         file,
+        kind,
         onProgress: setProgress,
       });
       // 3. record the submission (batches stats + milestone server-side)

@@ -112,8 +112,8 @@ export async function POST(
   );
 
   if (before !== verdict.status) {
-    const wasOverdue = before !== "on_track" ? 1 : 0;
-    const isOverdue = verdict.status !== "on_track" ? 1 : 0;
+    const wasOverdue = before === "stalled" ? 1 : 0;
+    const isOverdue = verdict.status === "stalled" ? 1 : 0;
     bumpStats(
       batch,
       db,

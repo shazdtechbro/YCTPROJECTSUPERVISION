@@ -4,8 +4,9 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { defenceInstant, type DefenceSchedule } from "@/lib/defence-schedule";
 import { loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus } from "@/lib/milestone";
+import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
 import { recomputeSupervisorStats } from "@/lib/server/stats";
+import type { ProjectDoc } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +39,8 @@ export async function GET(req: NextRequest) {
   const schedules = new Map<string, DefenceSchedule | null>();
 
   for (const doc of projects.docs) {
-    const p = doc.data();
-    supervisors.add(p.supervisorId);
+    const p = doc.data() as ProjectDoc;
+    if (p.supervisorId) supervisors.add(p.supervisorId);
 
     const ticketsLast30Days = (
       await doc.ref.collection("tickets").where("createdAt", ">=", cutoff).count().get()
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
     if (!schedules.has(p.department)) schedules.set(p.department, await loadDepartmentDefence(p.department));
     const schedule = schedules.get(p.department);
     const verdict = computeMilestoneStatus({
+      ...projectMilestoneInputs(p),
       defenseDate: p.defenseDate ?? null,
       officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
       projectStartedAt: p.createdAt instanceof Timestamp ? p.createdAt.toDate() : null,

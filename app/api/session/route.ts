@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const profile = await getAdminDb().doc(`users/${decoded.uid}`).get();
-    if (!profile.exists || profile.get("role") !== role || profile.get("department") !== decoded.department) {
+    if (!profile.exists || profile.get("deactivated") === true || profile.get("role") !== role || profile.get("department") !== decoded.department) {
       return NextResponse.json({ error: "Account access is not configured. Contact your department." }, { status: 403 });
     }
     const sessionCookie = await getAdminAuth().createSessionCookie(idToken, {

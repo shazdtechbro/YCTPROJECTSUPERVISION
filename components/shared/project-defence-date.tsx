@@ -11,7 +11,7 @@ import { isCalendarDate } from "@/lib/dates";
 import { isDefenceEligible } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 
-type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus">;
+type DefenceProject = Pick<ProjectDoc, "id" | "defenseDate" | "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus" | "lateRegistrationStatus">;
 const format = new Intl.DateTimeFormat("en-NG", { dateStyle: "long", timeZone: "Africa/Lagos" });
 
 export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
@@ -46,7 +46,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
 
   return (
     <Card>
-      <CardHeader><CardTitle>Project defence</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Individual defence appointment</CardTitle></CardHeader>
       <CardContent className="min-w-0 space-y-3 text-sm">
         <p className={eligible ? "font-semibold text-primary" : "font-semibold"}>{eligible ? "Eligible for defence" : "Not yet eligible for defence"}</p>
         {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Defence requires five approved chapters, final project approval and an On track status.</p>}

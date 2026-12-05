@@ -50,12 +50,12 @@ export function FeedbackPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">Choose a project stage to read the supervisor’s feedback or leave a comment on an uploaded file.</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-sm">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end">
+        <div className="w-full min-w-0 space-y-1.5 sm:max-w-sm">
           <Label htmlFor={stageId}>Project stage</Label>
           <select
             id={stageId}
-            className="min-h-11 w-full rounded-xl border bg-card px-3"
+            className="min-h-11 w-full min-w-0 max-w-full rounded-xl border bg-card px-3 text-base"
             value={stage}
             onChange={(event) => {
               setSelectedStage(event.target.value as FeedbackStage);
@@ -79,17 +79,18 @@ export function FeedbackPanel({ projectId }: { projectId: string }) {
         empty={
           <EmptyState
             icon={MessagesSquare}
-            title="No submission for this stage yet"
+            title="No submission for this stage"
             description="Comments and review feedback become available after a document is uploaded."
           />
         }
       >
         {selected && (
           <div className="space-y-4 rounded-lg border bg-card p-4">
+            {versions.length === 1 && <p className="break-words text-sm">Version {selected.version} · {selected.fileName}</p>}
             {versions.length > 1 && (
               <div className="space-y-1.5">
                 <Label htmlFor={versionId}>Submission version</Label>
-                <select id={versionId} className="min-h-11 w-full rounded-xl border bg-card px-3 sm:max-w-sm" value={selected.id} onChange={(event) => setSelectedVersion(event.target.value)}>
+                <select id={versionId} className="min-h-11 w-full min-w-0 max-w-full rounded-xl border bg-card px-3 text-base sm:max-w-sm" value={selected.id} onChange={(event) => setSelectedVersion(event.target.value)}>
                   {versions.map((submission) => (
                     <option key={submission.id} value={submission.id}>v{submission.version} · {submission.fileName}</option>
                   ))}
@@ -97,7 +98,7 @@ export function FeedbackPanel({ projectId }: { projectId: string }) {
               </div>
             )}
             <ReviewFeedback submission={selected} />
-            <h3 className="text-sm font-semibold">Submission comments</h3>
+            <h3 className="text-sm font-semibold">Comments</h3>
             <CommentThread key={selected.id} projectId={projectId} submissionId={selected.id} />
           </div>
         )}

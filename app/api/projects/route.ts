@@ -1,4 +1,5 @@
 import { isCalendarDate } from "@/lib/dates";
+import { departmentDefenceRef, firstDefencePublication, isLateStudent } from "@/lib/server/department-defence";
 import { formatProjectTitle } from "@/lib/project-title";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
@@ -147,6 +148,9 @@ export async function POST(req: NextRequest) {
         const partners = await Promise.all(
           partnerUserRefs.map((ref) => tx.get(ref)),
         );
+        const publication = firstDefencePublication(await tx.get(departmentDefenceRef(user.department)));
+        const lateRegistrationStudentIds = [currentOwner, ...partners].filter((student) => isLateStudent(student, publication)).map(student => student.id);
+        const late = lateRegistrationStudentIds.length > 0;
         if (
           !supervisorSnap.exists ||
           supervisorSnap.get("role") !== "supervisor" ||
@@ -185,8 +189,9 @@ export async function POST(req: NextRequest) {
           status: "active",
           topicStatus: "pending",
           topicDecisionNote: "",
-          milestoneStatus: "on_track",
-          milestoneReason: "Topic awaiting supervisor review",
+          milestoneStatus: late ? "behind" : "not_started",
+          milestoneReason: late ? "Late registration pending supervisor approval." : "Topic awaiting supervisor review.",
+          ...(late ? { lateRegistrationStatus: "pending", lateRegistrationStudentIds } : {}),
           studentId: user.uid,
           studentName: ownerData.displayName,
           studentMatricNumber: ownerData.matricNumber ?? "",
@@ -221,7 +226,7 @@ export async function POST(req: NextRequest) {
           db.doc(`dashboard_stats/${supervisorId}`),
           {
             activeProjects: FieldValue.increment(1),
-            byMilestoneStatus: { on_track: FieldValue.increment(1) },
+            byMilestoneStatus: { [projectData.milestoneStatus]: FieldValue.increment(1) },
             updatedAt: FieldValue.serverTimestamp(),
             lastActivityAt: FieldValue.serverTimestamp(),
           },
@@ -260,8 +265,8 @@ export async function POST(req: NextRequest) {
           .doc();
         tx.create(supervisorNotice, {
           kind: "project",
-          title: `Project topic submitted: ${formatProjectTitle(title)}`,
-          href: `/supervisor/projects/${projectRef.id}`,
+          title: late ? `Late registration needs approval: ${formatProjectTitle(title)}` : `Project topic submitted: ${formatProjectTitle(title)}`,
+          href: `/supervisor/projects/${projectRef.id}${late ? "#late-registration" : ""}`,
           actorName: ownerData.displayName,
           read: false,
           createdAt: FieldValue.serverTimestamp(),
@@ -365,6 +370,8 @@ export async function POST(req: NextRequest) {
   }
 
   const resolvedStudentId = studentSnap.id;
+  const publication = firstDefencePublication(await departmentDefenceRef(user.department).get());
+  const late = isLateStudent(studentSnap, publication);
   const projectRef = db.collection("projects").doc();
   const batch = db.batch();
 
@@ -373,8 +380,9 @@ export async function POST(req: NextRequest) {
     abstract: abstract.trim(),
     department: user.department,
     status: "active",
-    milestoneStatus: "on_track",
-    milestoneReason: "Topic awaiting supervisor review",
+    milestoneStatus: late ? "behind" : "not_started",
+    milestoneReason: late ? "Late registration pending supervisor approval." : "Topic awaiting supervisor review.",
+    ...(late ? { lateRegistrationStatus: "pending", lateRegistrationStudentIds: [resolvedStudentId] } : {}),
     topicStatus: "pending",
     topicDecisionNote: "",
     memberIds: [resolvedStudentId],
@@ -418,7 +426,7 @@ export async function POST(req: NextRequest) {
   bumpStats(batch, db, user.uid, { activeProjects: 1 });
   batch.set(
     db.doc(`dashboard_stats/${user.uid}`),
-    { byMilestoneStatus: { on_track: FieldValue.increment(1) } },
+    { byMilestoneStatus: { [late ? "behind" : "not_started"]: FieldValue.increment(1) } },
     { merge: true },
   );
 
@@ -427,6 +435,10 @@ export async function POST(req: NextRequest) {
     title: `${user.name ?? "Your supervisor"} created your project "${formatProjectTitle(title)}"`,
     href: `/student/project/${projectRef.id}`,
     actorName: user.name ?? "",
+  });
+  if (late) queueNotification(batch, db, user.uid, {
+    kind: "project", title: `Late registration needs approval: ${formatProjectTitle(title)}`,
+    href: `/supervisor/projects/${projectRef.id}#late-registration`, actorName: student.displayName,
   });
 
   await batch.commit();

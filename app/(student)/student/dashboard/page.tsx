@@ -1,13 +1,15 @@
 "use client";
 
+import { LateRegistrationFlag, LateRegistrationPanel } from "@/components/shared/late-registration";
 import { OfficialDefence } from "@/components/shared/official-defence";
 import { ProjectDefenceDate } from "@/components/shared/project-defence-date";
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { useEffect } from "react";
 import { ProgressRing } from "@/components/app/stats";
 import { useAuth } from "@/lib/auth/auth-context";
-import { getStudentProjectsPage, getSubmissionsPage } from "@/lib/firestore";
+import { getStudentProjectsPage, getSubmissionsPage, getUser, subscribeProject } from "@/lib/firestore";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -26,15 +28,31 @@ export default function StudentDashboardPage() {
   const { user } = useAuth();
   const uid = user?.uid ?? "";
 
+  const profile = useAsyncData(() => uid ? getUser(uid) : Promise.resolve(null), [uid]);
   const project = useAsyncData(async () => {
     const page = await getStudentProjectsPage(uid, { pageSize: 1 });
     return page.items[0] ?? null;
   }, [uid]);
+  const projectId = project.data?.id;
+  const retryProject = project.retry;
+  useEffect(() => {
+    if (!projectId) return;
+    let first = true;
+    return subscribeProject(projectId, { next: () => {
+      if (first) first = false;
+      else retryProject();
+    }, error: retryProject });
+  }, [projectId, retryProject]);
 
   return (
     <div>
       <PageHeader title="Dashboard" />
       <MatricNumberSetup />
+      {project.phase === "empty" && profile.data?.lateRegistration && <section className="mb-5 space-y-1 rounded-lg border bg-card p-4">
+        <h2 className="font-semibold">Late Registration</h2>
+        <p className="text-sm">Pending Supervisor Approval</p>
+        <p className="text-sm">Choose a supervisor to submit your project for approval.</p>
+      </section>}
       <div className="mb-5"><OfficialDefence startedAt={project.data?.createdAt?.toMillis?.()} actualProgress={project.data?.progressPct} /></div>
       {project.data?.defenseDate && isDefenceEligible(project.data) && <div className="mb-5"><ProjectDefenceDate project={project.data} /></div>}
 
@@ -79,10 +97,11 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
+      {project.lateRegistrationStatus && <div className="lg:col-span-2"><LateRegistrationPanel project={project} role="student" /></div>}
       <Card className="lg:col-span-2">
         <CardContent className="flex flex-wrap items-center justify-between gap-6 p-5 sm:p-6">
             <div className="min-w-0 flex-1 basis-full space-y-3 min-[400px]:basis-0">
-            <StatusBadge status={project.milestoneStatus} />
+            <div className="flex flex-wrap gap-2"><StatusBadge status={project.milestoneStatus} /><LateRegistrationFlag status={project.lateRegistrationStatus} /></div>
             <CardTitle className="break-words font-bold leading-snug">{project.title}</CardTitle>
             <p className="text-sm text-muted-foreground">{stage.label} · {project.progressPct}% chapter progress</p>
           <Link href={href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">

@@ -288,7 +288,7 @@ test("student creates topic and team, with notifications and dashboard stats", a
     ),
   );
   assert.equal(
-    db.data.get("dashboard_stats/sup").byMilestoneStatus.on_track,
+    db.data.get("dashboard_stats/sup").byMilestoneStatus.not_started,
     1,
   );
 });
