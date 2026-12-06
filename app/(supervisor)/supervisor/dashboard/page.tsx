@@ -126,9 +126,9 @@ function Queue({ uid }: { uid: string }) {
 
 function HealthDonut({ stats }: { stats: Pick<DashboardStatsDoc, "byMilestoneStatus"> }) {
   const d = [
-    { label: "On track", v: stats.byMilestoneStatus.on_track, c: "#006600", dot: "bg-brand-700" },
-    { label: "Behind", v: stats.byMilestoneStatus.behind, c: "#FDC800", dot: "bg-sun-400" },
-    { label: "Overdue", v: stats.byMilestoneStatus.stalled, c: "#C8352A", dot: "bg-stalled" },
+    { filter: "onTrack", label: "On track", v: stats.byMilestoneStatus.on_track, c: "#006600", dot: "bg-brand-700" },
+    { filter: "behind", label: "Behind", v: stats.byMilestoneStatus.behind, c: "#FDC800", dot: "bg-sun-400" },
+    { filter: "overdue", label: "Overdue", v: stats.byMilestoneStatus.stalled, c: "#C8352A", dot: "bg-stalled" },
   ];
   const tot = d.reduce((a, x) => a + x.v, 0);
   const C = 2 * Math.PI * 42;
@@ -150,7 +150,7 @@ function HealthDonut({ stats }: { stats: Pick<DashboardStatsDoc, "byMilestoneSta
             <div className="absolute inset-0 grid place-items-center text-center"><div><div className="font-display text-2xl font-extrabold">{tot}</div><div className="text-xs text-ink-3">projects</div></div></div>
           </div>
           <ul className="flex-1 space-y-2.5 text-sm">
-            {d.map((x) => <li key={x.label} className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-full", x.dot)} />{x.label}<b className="ml-auto tnum">{x.v}</b></li>)}
+            {d.map((x) => <li key={x.label}><Link href={`/supervisor/work?filter=${x.filter}`} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-cream-2 focus-visible:ring-2"><span className={cn("h-2.5 w-2.5 rounded-full", x.dot)} />{x.label}<b className="ml-auto tnum">{x.v}</b></Link></li>)}
           </ul>
         </div>
       </SectionCard>
