@@ -28,7 +28,7 @@ Module._load = function (id, parent, main) {
   };
   if (id === "@/lib/firebase-admin")
     return { getAdminDb: () => db, getAdminAuth: () => auth };
-  if (id === "@/lib/auth/session") return { getSessionUser: async () => user };
+  if (id === "@/lib/auth/session") return { getSessionUser: async () => user, SESSION_COOKIE: "__session" };
   if (id === "firebase-admin/firestore")
     return {
       ...originalLoad.call(this, id, parent, main),
@@ -75,6 +75,7 @@ class Store {
     const data = this.data.get(p);
     return {
       id: p.split("/").at(-1),
+      ref: this.doc(p),
       exists: !!data,
       data: () => data,
       get: (k) => data?.[k],
@@ -87,7 +88,7 @@ class Store {
     return {
       doc: (id) => store.doc(`${p}/${id ?? `generated-${++store.serial}`}`),
       where(k, op, v) {
-        filters.push([k, v]);
+        filters.push([k, op, v]);
         return this;
       },
       orderBy() {
@@ -105,9 +106,9 @@ class Store {
               k.split("/").length === p.split("/").length + 1,
           )
           .map((k) => store.snapshot(k))
-          .filter((d) => filters.every(([k, v]) => d.get(k) === v))
+          .filter((d) => filters.every(([k, op, v]) => op === "array-contains" ? d.get(k)?.includes(v) : d.get(k) === v))
           .slice(0, max);
-        return { docs };
+        return { docs, size: docs.length };
       },
       count() {
         return {
@@ -132,12 +133,14 @@ class Store {
       set: (ref, data, opt) => ops.push([ref, data, opt]),
       create: (ref, data) => ops.push([ref, data, { create: true }]),
       update: (ref, data) => ops.push([ref, data, { merge: true }]),
+      delete: ref => ops.push([ref, {}, { delete: true }]),
       async commit() {
         for (const [ref, , opt] of ops)
           if (opt?.create && store.data.has(ref.path))
             throw new Error("Already exists");
         for (const [ref, data, opt] of ops)
-          store.data.set(
+          if (opt?.delete) store.data.delete(ref.path);
+          else store.data.set(
             ref.path,
             merge(opt?.merge ? (store.data.get(ref.path) ?? {}) : {}, data),
           );
@@ -288,7 +291,7 @@ test("student creates topic and team, with notifications and dashboard stats", a
     ),
   );
   assert.equal(
-    db.data.get("dashboard_stats/sup").byMilestoneStatus.not_started,
+    db.data.get("dashboard_stats/sup").byMilestoneStatus.on_track,
     1,
   );
 });
@@ -903,9 +906,113 @@ test("official defence uses Lagos time and recalculates chapter targets when the
   const input = { defenseDate: null, projectStartedAt: start, chapterProgress: 20,
     lastSubmissionDate: now, lastActivityDate: now, ticketsLast30Days: 1,
     finalApproved: false, now };
-  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon }).status, "behind");
-  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: later }).status, "on_track");
-  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon, defenseDate: "2027-03-12" }).status, "on_track");
+  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon }).status, "stalled");
+  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: later }).status, "stalled");
+  assert.equal(computeMilestoneStatus({ ...input, officialDefenceAt: soon, defenseDate: "2027-03-12" }).status, "stalled");
+});
+
+test("an already published legacy schedule makes incomplete projects Overdue immediately, regardless of decisions", async () => {
+  db.data.set("department_defence/Computer%20Science", { date: "2099-02-15", time: "09:30" });
+  assert.equal((await (await routes.patch.GET(req({}), params)).json()).status, "stalled");
+  assert.equal(db.data.get("projects/p").milestoneStatus, "on_track");
+  user = { ...supervisor(), uid: "hod", role: "hod" };
+  const queue = require("../app/api/work-queue/route.ts");
+  const work = await (await queue.GET()).json();
+  assert.equal(work.overdue.length, 1);
+  assert.equal(work.byMilestoneStatus.stalled, 1);
+  user = student();
+  assert.equal((await routes.submit.POST(req(upload), params)).status, 200);
+  assert.equal(db.data.get("projects/p").submittedAfterStageDeadline, undefined);
+  assert.equal(db.data.get("projects/p").milestoneStatus, "stalled");
+  assert.equal(db.data.get("dashboard_stats/sup").overdueCount, 1);
+  const submissionEntry = [...db.data.keys()].find(key => key.startsWith("projects/p/submissions/"));
+  const submissionParams = { params: { projectId: "p", submissionId: submissionEntry.split("/").at(-1) } };
+  user = supervisor();
+  for (const status of ["changes_requested", "approved"]) {
+    assert.equal((await routes.review.PATCH(req({ status }), submissionParams)).status, 200);
+    assert.equal(db.data.get("projects/p").milestoneStatus, "stalled");
+  }
+  for (const topicStatus of ["pending", "declined", "approved"]) {
+    assert.equal((await routes.patch.PATCH(req({ topicStatus }), params)).status, 200);
+    assert.equal(db.data.get("projects/p").milestoneStatus, "stalled");
+  }
+  const response = await routes.patch.GET(req({}), params);
+  assert.equal((await response.json()).status, "stalled");
+  assert.equal(db.data.get("dashboard_stats/sup").overdueCount, 1);
+});
+
+test("new topics and topic revisions after publication are Overdue independently of topic decision", async () => {
+  db.data.set("department_defence/Computer%20Science", { date: "2099-02-15", time: "09:30" });
+  const response = await routes.projects.POST(req({ supervisorId: "sup", title: "A new project topic" }));
+  assert.equal(response.status, 200);
+  const { projectId } = await response.json();
+  const projectParams = { params: { projectId } };
+  const savedProject = () => db.data.get(`projects/${projectId}`);
+  assert.equal(savedProject().milestoneStatus, "stalled");
+  user = supervisor();
+  for (const topicStatus of ["declined", "pending", "declined"]) {
+    assert.equal((await routes.patch.PATCH(req({ topicStatus }), projectParams)).status, 200);
+    assert.equal(savedProject().milestoneStatus, "stalled");
+  }
+  user = student();
+  assert.equal((await routes.patch.PATCH(req({ topicRevision: "A revised valid topic" }), projectParams)).status, 200);
+  assert.equal(savedProject().topicStatus, "pending");
+  assert.equal(savedProject().milestoneStatus, "stalled");
+});
+
+test("a topic submitted before announcement becomes Overdue when defence is set, including during resubmission", async () => {
+  const response = await routes.projects.POST(req({ supervisorId: "sup", title: "A new project topic" }));
+  const { projectId } = await response.json();
+  const projectParams = { params: { projectId } };
+  const savedProject = () => db.data.get(`projects/${projectId}`);
+  assert.equal(savedProject().milestoneStatus, "on_track");
+  db.data.set("department_defence/Computer%20Science", { date: "2099-02-15", time: "09:30" });
+  user = supervisor();
+  assert.equal((await routes.patch.PATCH(req({ topicStatus: "declined" }), projectParams)).status, 200);
+  assert.equal(savedProject().milestoneStatus, "stalled");
+  user = student();
+  assert.equal((await routes.patch.PATCH(req({ topicRevision: "A revised valid topic" }), projectParams)).status, 200);
+  assert.equal(savedProject().milestoneStatus, "stalled");
+});
+
+test("no departmental defence: lagging against a missed stage is Behind, normal progress On Track", () => {
+  const { computeMilestoneStatus } = require("../lib/milestone.ts");
+  const now = new Date("2027-01-21T08:30:00Z");
+  const baseline = { defenseDate: null, chapterProgress: 40, lastSubmissionDate: now,
+    lastActivityDate: now, ticketsLast30Days: 0, finalApproved: false, now };
+  assert.equal(computeMilestoneStatus(baseline).status, "on_track");
+  assert.equal(computeMilestoneStatus({ ...baseline, actionableDeadline: "2027-01-15" }).status, "behind");
+  assert.equal(computeMilestoneStatus({ ...baseline, actionableDeadline: "2027-01-15", waitingForReview: true }).status, "behind");
+});
+
+test("a late individual upload stays Overdue even before defence and after approval", async () => {
+  const { isPastStageDeadline } = require("../lib/milestone.ts");
+  assert.equal(isPastStageDeadline("2027-01-20", new Date("2027-01-20T22:59:59Z")), false);
+  assert.equal(isPastStageDeadline("2027-01-20", new Date("2027-01-20T23:00:00Z")), true);
+  db.data.get("projects/p").stageDeadlines = { chapter1: "2000-01-01" };
+  const response = await routes.submit.POST(req(upload), params);
+  assert.equal(response.status, 200);
+  const { submissionId } = await response.json();
+  const submission = db.data.get(`projects/p/submissions/${submissionId}`);
+  assert.equal(submission.deadlineAtSubmission, "2000-01-01");
+  assert.equal(submission.submittedAfterDeadline, true);
+  assert.equal(db.data.get("projects/p").submittedAfterStageDeadline, true);
+  user = supervisor();
+  assert.equal((await routes.review.PATCH(req({ status: "approved" }), { params: { projectId: "p", submissionId } })).status, 200);
+  assert.equal(db.data.get("projects/p").milestoneStatus, "stalled");
+});
+
+test("an extended revision deadline is evaluated at Lagos midnight, not the old stage deadline", async () => {
+  db.data.get("projects/p").stageDeadlines = { chapter1: "2000-01-01" };
+  db.data.get("projects/p").latestChapterSubmissionIds = { 1: "old" };
+  db.data.set("projects/p/submissions/old", { chapterNumber: 1, status: "changes_requested", revisionDueDate: "2099-01-02" });
+  const response = await routes.submit.POST(req({ ...upload, kind: "revision" }), params);
+  assert.equal(response.status, 200);
+  const { submissionId } = await response.json();
+  const submission = db.data.get(`projects/p/submissions/${submissionId}`);
+  assert.equal(submission.deadlineAtSubmission, "2099-01-02");
+  assert.equal(submission.submittedAfterDeadline, false);
+  assert.equal(db.data.get("projects/p").milestoneStatus, "on_track");
 });
 
 test("assigned supervisor can set or clear a project defence date after final approval", async () => {
@@ -927,15 +1034,15 @@ test("assigned supervisor can set or clear a project defence date after final ap
   project.chapterStatuses[4] = "in_review";
   assert.equal((await change("2027-02-15")).status, 409);
   project.chapterStatuses[4] = "approved";
-  project.milestoneStatus = "behind";
+  project.milestoneStatus = "stalled";
+  project.submittedAfterStageDeadline = true;
+  assert.equal((await change("2027-02-15")).status, 200);
+  db.data.get("projects/p").status = "submitted";
   assert.equal((await change("2027-02-15")).status, 409);
-  project.milestoneStatus = "on_track";
-  project.status = "submitted";
-  assert.equal((await change("2027-02-15")).status, 409);
-  project.status = "approved";
+  db.data.get("projects/p").status = "approved";
   assert.equal((await change("2027-02-15")).status, 200);
   assert.equal(db.data.get("projects/p").defenseDate, "2027-02-15");
-  assert.equal(db.data.get("projects/p").milestoneStatus, "on_track");
+  assert.equal(db.data.get("projects/p").milestoneStatus, "stalled");
   assert.deepEqual(await (await routes.defence.GET()).json(), { schedule: null });
   assert.equal((await change(null)).status, 200);
   assert.equal(db.data.get("projects/p").defenseDate, null);
@@ -967,4 +1074,154 @@ test("PDF highlights are validated, tied to the version and editable only by the
   db.data.get(ref).mark = legacy;
   assert.equal((await routes.comments.PATCH(req({ ...patch, colour: "red" }), params)).status, 200);
   assert.equal(db.data.get(ref).mark.colour, "red");
+});
+
+test("designated HOD removal is department-scoped, audited, and preserves project records", async () => {
+  const route = require("../app/api/department/members/[uid]/route.ts");
+  const directory = require("../app/api/department/members/route.ts");
+  const before = process.env.YCT_ROSTER_MANAGER_UIDS;
+  const deleteProfile = uid => route.DELETE(req({}), { params: { uid } });
+  const projectBefore = db.data.get("projects/p");
+  const authOperations = [];
+  auth.updateUser = async (uid, patch) => authOperations.push([uid, patch.disabled]);
+  auth.revokeRefreshTokens = async uid => authOperations.push([uid, "revoked"]);
+
+  try {
+    process.env.YCT_ROSTER_MANAGER_UIDS = "trusted-hod";
+    user = { uid: "public-hod", role: "hod", department: "Computer Science" };
+    assert.equal((await deleteProfile("lead")).status, 403);
+    assert.equal((await directory.GET()).status, 403);
+
+    user = { uid: "trusted-hod", role: "hod", department: "Computer Science" };
+    db.data.set("users/another-hod", { role: "hod", department: "Computer Science" });
+    db.data.set("users/foreign", { role: "student", department: "Civil Engineering" });
+    db.data.set("users/unused-staff", { role: "supervisor", department: "Computer Science" });
+    assert.equal((await deleteProfile("foreign")).status, 404);
+    assert.equal((await deleteProfile("another-hod")).status, 404);
+    assert.equal((await deleteProfile("sup")).status, 409, "reassign current projects first");
+    assert.equal((await deleteProfile("lead")).status, 409, "a shared project cannot be archived implicitly");
+    db.data.set("users/single", { role: "student", department: "Computer Science", projectId: "single-project" });
+    db.data.set("projects/single-project", { ...project, studentId: "single", memberIds: ["single"] });
+    assert.equal((await deleteProfile("single")).status, 200);
+    assert.equal((await deleteProfile("unused-staff")).status, 200);
+
+    assert.equal(db.data.get("users/single").deactivated, true);
+    assert.equal(db.data.has("projects/single-project"), false);
+    assert.equal(db.data.get("removed_projects/single-project").project.studentId, "single");
+    assert.equal(db.data.get("dashboard_stats/unused-staff").deactivated, true);
+    assert.equal(db.data.get("projects/p"), projectBefore);
+    assert.equal(db.data.get("matric_index/F_HD_24_3211001").uid, "lead");
+    assert.deepEqual(authOperations, [["single", true], ["single", "revoked"], ["unused-staff", true], ["unused-staff", "revoked"]]);
+    const audit = [...db.data.entries()].filter(([id]) => id.startsWith("department_roster_audit/"));
+    assert.equal(audit.length, 3);
+    assert.equal(audit.filter(([, row]) => row.actorId === "trusted-hod" && row.action === "profile_removed").length, 2);
+
+    assert.equal((await deleteProfile("single")).status, 200, "retry is safe");
+    assert.equal([...db.data.keys()].filter(id => id.startsWith("department_roster_audit/")).length, 3);
+    const { members } = await (await directory.GET()).json();
+    assert.deepEqual(members.map(member => member.id).sort(), ["lead", "partner", "sup"]);
+  } finally {
+    if (before === undefined) delete process.env.YCT_ROSTER_MANAGER_UIDS;
+    else process.env.YCT_ROSTER_MANAGER_UIDS = before;
+  }
+});
+
+test("direct reassignment requires designated HOD and never selects a removed supervisor", async () => {
+  const route = require("../app/api/projects/[projectId]/reassignment/route.ts");
+  const before = process.env.YCT_ROSTER_MANAGER_UIDS;
+  const move = id => route.POST(req({ supervisorId: id, expectedSupervisorId: "sup" }), params);
+  db.data.set("users/removed", { role: "supervisor", department: "Computer Science", deactivated: true });
+  db.data.set("users/incoming", { role: "supervisor", department: "Computer Science", displayName: "Incoming" });
+  db.data.set("users/lead", { ...db.data.get("users/lead"), projectId: "p" });
+  try {
+    process.env.YCT_ROSTER_MANAGER_UIDS = "trusted-hod";
+    user = { uid: "public-hod", role: "hod", department: "Computer Science" };
+    assert.equal((await route.GET(req({}), params)).status, 404);
+    assert.equal((await move("incoming")).status, 409);
+
+    user = { uid: "trusted-hod", role: "hod", department: "Computer Science" };
+    const { supervisors } = await (await route.GET(req({}), params)).json();
+    assert.deepEqual(supervisors.map(s => s.id), ["incoming"]);
+    assert.equal((await move("removed")).status, 400);
+    assert.equal((await move("incoming")).status, 200);
+    assert.equal(db.data.get("projects/p").supervisorId, "incoming");
+    assert.equal(db.data.get("users/lead").supervisorId, "incoming");
+    assert.equal(db.data.get("projects/p").reassignmentRequestedBy, null);
+    assert.equal((await move("incoming")).status, 200, "duplicate direct transfer has no further effects");
+  } finally {
+    if (before === undefined) delete process.env.YCT_ROSTER_MANAGER_UIDS;
+    else process.env.YCT_ROSTER_MANAGER_UIDS = before;
+  }
+});
+
+test("a final submission after publication is not Overdue from defence alone once all chapters are approved", async () => {
+  db.data.set("department_defence/Computer%20Science", { date: "2099-02-15", time: "09:30" });
+  db.data.get("projects/p").chapterStatuses = Array(5).fill("approved");
+  const response = await routes.submit.POST(req({ ...upload, kind: "final", chapterNumber: undefined }), params);
+  assert.equal(response.status, 200);
+  const { submissionId } = await response.json();
+  user = supervisor();
+  assert.equal((await routes.review.PATCH(req({ status: "approved" }), { params: { projectId: "p", submissionId } })).status, 200);
+  const saved = db.data.get("projects/p");
+  const { isDefenceEligible } = require("../lib/project-stages.ts");
+  assert.equal(saved.status, "approved");
+  assert.equal(saved.finalApproved, true);
+  assert.equal(saved.milestoneStatus, "on_track");
+  assert.equal(isDefenceEligible(saved), true);
+});
+
+test("HOD project removal is scoped, atomic and does not delete student profiles or submitted files", async () => {
+  const route = require("../app/api/projects/[projectId]/removal/route.ts");
+  const before = process.env.YCT_ROSTER_MANAGER_UIDS;
+  const original = db.data.get("projects/p");
+  const submission = { filePath: "private/demo.pdf" };
+  db.data.set("projects/p/submissions/preservation-test", submission);
+  for (const uid of ["lead", "partner"]) db.data.set(`users/${uid}`, { ...db.data.get(`users/${uid}`), projectId: "p", supervisorId: "sup" });
+  try {
+    process.env.YCT_ROSTER_MANAGER_UIDS = "trusted-hod";
+    user = { uid: "public-hod", role: "hod", department: "Computer Science" };
+    assert.equal((await route.DELETE(req({}), params)).status, 403);
+    user = { uid: "trusted-hod", role: "hod", department: "Civil Engineering" };
+    assert.equal((await route.DELETE(req({}), params)).status, 404);
+    user.department = "Computer Science";
+    assert.equal((await route.GET(req({}), params)).status, 200);
+    assert.equal((await route.DELETE(req({}), params)).status, 200);
+    assert.equal(db.data.has("projects/p"), false);
+    assert.deepEqual(db.data.get("removed_projects/p").project, original);
+    assert.equal(db.data.get("projects/p/submissions/preservation-test"), submission);
+    for (const uid of ["lead", "partner"]) {
+      assert.equal(db.data.get(`users/${uid}`).projectId, null);
+      assert.notEqual(db.data.get(`users/${uid}`).deactivated, true);
+    }
+    assert.equal((await route.DELETE(req({}), params)).status, 200);
+    assert.equal([...db.data.keys()].filter(key => key.startsWith("department_roster_audit/")).length, 1);
+  } finally {
+    if (before === undefined) delete process.env.YCT_ROSTER_MANAGER_UIDS;
+    else process.env.YCT_ROSTER_MANAGER_UIDS = before;
+  }
+});
+
+test("student self-close refuses a shared project then closes a sole-owned project after password confirmation", async () => {
+  const route = require("../app/api/account/deletion/route.ts");
+  const authTime = Math.floor(Date.now() / 1000);
+  const decoded = { uid: "lead", role: "student", department: "Computer Science", auth_time: authTime };
+  auth.verifySessionCookie = async () => decoded;
+  auth.verifyIdToken = async () => decoded;
+  let disabled = false;
+  auth.updateUser = async (_, patch) => { disabled = patch.disabled; };
+  auth.revokeRefreshTokens = async () => {};
+  const close = () => route.POST({ cookies: { get: () => ({ value: "test-session" }) }, json: async () => ({ idToken: "test-token" }) });
+  db.data.set("users/lead", { ...db.data.get("users/lead"), projectId: "p" });
+  assert.equal((await close()).status, 409);
+  assert.equal(disabled, false);
+  assert.equal(db.data.has("projects/p"), true);
+
+  db.data.set("projects/p", { ...db.data.get("projects/p"), memberIds: ["lead"] });
+  assert.equal((await close()).status, 200);
+  assert.equal(disabled, true);
+  assert.equal(db.data.get("users/lead").deactivated, true);
+  assert.equal(db.data.get("users/lead").projectId, null);
+  assert.equal(db.data.has("projects/p"), false);
+  assert.equal(db.data.get("removed_projects/p").reason, "student_account_closed");
+  assert.equal(db.data.get("account_deletion_requests/lead").status, "pending");
 });

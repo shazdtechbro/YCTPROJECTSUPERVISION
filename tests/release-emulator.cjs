@@ -143,14 +143,14 @@ async function checkCards(page, actor, work, useTouch) {
   ]);
   assert.equal((await data(earlyId)).lateRegistrationStatus, undefined);
   assert.equal((await data(lateId)).lateRegistrationStatus, 'pending');
-  assert.equal((await data(lateId)).milestoneStatus, 'behind');
+  assert.equal((await data(lateId)).milestoneStatus, 'stalled');
   await patch(sup, project(lateId), { topicStatus: 'approved' });
   await post(late, project(lateId) + '/submissions', upload(lateId, 'chapter', 1), 409);
   await post(late, '/api/submissions/sign-upload', { projectId: lateId, submissionId: 'blocked', kind: 'chapter', fileName: 'blocked.pdf' }, 403);
   await patch(other, project(lateId), { lateRegistrationDecision: 'approved' }, 403);
   await patch(sup, project(lateId), { lateRegistrationDecision: 'approved' });
   await patch(sup, project(lateId), { lateRegistrationDecision: 'approved' });
-  assert.equal((await data(lateId)).milestoneStatus, 'behind');
+  assert.equal((await data(lateId)).milestoneStatus, 'stalled');
   const approval = 'Your late registration has been approved by your supervisor. Please begin submitting your chapters immediately to meet the upcoming departmental defence deadline.';
   assert.equal((await notices(late)).filter(n => n.title === approval).length, 1);
   assert.equal((await notices(other)).filter(n => n.title.includes('Late registration needs approval')).length, 0);
@@ -185,7 +185,7 @@ async function checkCards(page, actor, work, useTouch) {
   assert.equal((await data(earlyId)).milestoneStatus, 'stalled');
   await patch(sup, project(earlyId), { stageDeadline: { stage: 'chapter1', date: date(2) } });
   const chapter1 = await post(early, project(earlyId) + '/submissions', upload(earlyId, 'chapter', 1, 'chapter-1.pdf'));
-  assert.notEqual((await data(earlyId)).milestoneStatus, 'stalled');
+  assert.equal((await data(earlyId)).milestoneStatus, 'stalled');
   await patch(sup, project(earlyId) + '/submissions/' + chapter1.submissionId, { status: 'changes_requested' });
   await post(early, project(earlyId) + '/submissions/' + chapter1.submissionId + '/comments', { body: 'Chapter One test comment' });
   await patch(early, project(earlyId), { extensionRequestedUntil: date(3), extensionStage: 'chapter1', extensionReason: 'Delay with printing' });
@@ -194,7 +194,7 @@ async function checkCards(page, actor, work, useTouch) {
   await patch(sup, project(earlyId), { stageDeadline: { stage: 'chapter2', date: date(4) } });
   assert.equal((await data(earlyId)).extensionStatus, null);
   assert.equal((await data(earlyId)).stageDeadlines.chapter1, date(3));
-  log('R02/R04', 'actionable deadlines and stage-specific extension', 'overdue persisted, on-time review cleared overdue, Chapter One extension retained its date without active request');
+  log('R02/R04', 'actionable deadlines and stage-specific extension', 'overdue persisted even with a new upload after announcement; Chapter One extension retained its date without active request');
   await patch(sup, project(fifthId), { topicStatus: 'approved' });
   await patch(sup, project(fifthId), { stageDeadline: { stage: 'proposal', date: date(-1) } });
   assert.equal((await data(fifthId)).milestoneStatus, 'stalled');
@@ -232,7 +232,7 @@ async function checkCards(page, actor, work, useTouch) {
       sup: { role: sup.role, email: sup.email }, hod: { role: hod.role, email: hod.email } } };
   fs.writeFileSync(path.join(output, 'fixture.json'), JSON.stringify(fixture));
   try {
-    const browser = await chromium.launch({ channel: 'chrome' });
+    const browser = await chromium.launch(process.env.YCT_CHROMIUM_PATH ? { executablePath: process.env.YCT_CHROMIUM_PATH, args: ['--no-sandbox'] } : { channel: 'chrome' });
     try {
       try {
       const desktop = await browser.newContext({ baseURL: host, viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
@@ -241,7 +241,7 @@ async function checkCards(page, actor, work, useTouch) {
       await browserLogin(supervisorPage, sup);
       await supervisorPage.getByRole('link', { name: /Pending reviews/ }).click();
       await supervisorPage.waitForURL('**/supervisor/work?filter=pending', { waitUntil: 'domcontentloaded' });
-      await supervisorPage.getByRole('heading', { name: 'Pending reviews', exact: true }).waitFor();
+      await supervisorPage.getByRole('heading', { name: 'Pending Reviews', exact: true }).waitFor();
       await supervisorPage.getByRole('link', { name: 'Late Registration Test' }).click();
       await supervisorPage.waitForURL(url => url.searchParams.get('submission') === latePending.submissionId);
       await supervisorPage.getByText('pending-review.pdf', { exact: false }).first().waitFor().catch(async error => {
@@ -272,7 +272,7 @@ async function checkCards(page, actor, work, useTouch) {
       hodPage.setDefaultTimeout(45000);
       await browserLogin(hodPage, hod);
       await openDashboardCard(hodPage, 'hod', '/hod/work?filter=active', true);
-      await hodPage.getByRole('heading', { name: 'Active projects' }).waitFor();
+      await hodPage.getByRole('heading', { name: 'Active Projects' }).waitFor();
       await hodPage.goto(`/hod/projects/${earlyId}?tab=feedback`);
       const stage = hodPage.getByLabel('Project stage');
       await stage.selectOption('proposal');
@@ -333,6 +333,7 @@ async function checkCards(page, actor, work, useTouch) {
   assert.equal((await auth.getUser(rejected.uid)).disabled, true);
   assert.equal((await db.doc(`account_deletion_requests/${rejected.uid}`).get()).get('status'), 'pending');
   await get(rejected, project(rejectedId), 401);
-  assert.ok((await record(rejectedId).get()).exists);
-  log('R12', 'self-service deletion request', 'cross-account token rejected, synthetic student disabled, session revoked, request queued, project preserved');
+  assert.equal((await record(rejectedId).get()).exists, false);
+  assert.ok((await db.doc(`removed_projects/${rejectedId}`).get()).exists);
+  log('R12', 'self-service deletion request', 'cross-account token rejected, synthetic student disabled, session revoked, request queued, project archived outside the active roster');
 })().catch(err => { console.error(err); process.exitCode = 1; });

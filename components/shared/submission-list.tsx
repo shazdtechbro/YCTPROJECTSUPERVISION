@@ -209,7 +209,7 @@ export function SubmissionRow({ projectId, projectTopic, submission: s, versions
       <MessageSquare /> {discussionOpen ? "Hide comments" : "Add or view comments"}
     </Button>
     {discussionOpen && <section className="rounded-lg border bg-card p-4">
-      <h3 className="mb-3 text-sm font-semibold">Submission comments</h3>
+      <h3 className="mb-3 text-sm font-semibold">Submission Comments</h3>
       <CommentThread projectId={projectId} submissionId={s.id} />
     </section>}
   </li>;

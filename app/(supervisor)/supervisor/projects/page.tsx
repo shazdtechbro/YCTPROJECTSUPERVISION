@@ -1,5 +1,6 @@
 "use client";
 
+import { useDashboardWork } from "@/hooks/use-dashboard-work";
 import { useState } from "react";
 import { FolderKanban } from "lucide-react";
 
@@ -26,6 +27,7 @@ const STATUS_TABS: { value: ProjectStatus; label: string }[] = [
 export default function SupervisorProjects() {
   const { user } = useAuth();
   const uid = user?.uid ?? "";
+  const work = useDashboardWork(uid);
   const [status, setStatus] = useState<ProjectStatus>("active");
   const [nonce, setNonce] = useState(0);
 
@@ -38,6 +40,7 @@ export default function SupervisorProjects() {
     <div>
       <PageHeader
         title="Projects"
+        description="These projects are assigned to you. The HOD dashboard shows totals for the whole department."
         actions={<NewProjectDialog onCreated={() => setNonce((n) => n + 1)} />}
       />
 
@@ -49,7 +52,7 @@ export default function SupervisorProjects() {
         <TabsList>
           {STATUS_TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
+              {t.label}{t.value === "active" && work.data ? ` (${work.data.active.length})` : ""}
             </TabsTrigger>
           ))}
         </TabsList>

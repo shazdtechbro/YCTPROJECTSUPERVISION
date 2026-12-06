@@ -24,8 +24,20 @@ export function isLateStudent(snapshot: DocumentSnapshot, publication: number | 
     (publication !== null && typeof registeredAt === "number" && registeredAt > publication);
 }
 
+export function departmentDefencePublication(snapshot: DocumentSnapshot) {
+  const saved = snapshot.data();
+  return {
+    schedule: isDefenceSchedule(saved) ? { date: saved.date, time: saved.time } : null,
+    firstPublishedAt: firstDefencePublication(snapshot),
+  };
+}
+
+export async function loadDepartmentDefencePublication(department: string) {
+  return department
+    ? departmentDefencePublication(await departmentDefenceRef(department).get())
+    : { schedule: null, firstPublishedAt: null };
+}
+
 export async function loadDepartmentDefence(department: string): Promise<DefenceSchedule | null> {
-  if (!department) return null;
-  const saved = (await departmentDefenceRef(department).get()).data();
-  return isDefenceSchedule(saved) ? { date: saved.date, time: saved.time } : null;
+  return (await loadDepartmentDefencePublication(department)).schedule;
 }

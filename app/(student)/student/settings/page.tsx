@@ -24,7 +24,10 @@ export default function AccountSettings() {
       const response = await fetch("/api/account/deletion", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await user.getIdToken(true) }),
       });
-      if (!response.ok) throw new Error("Could not complete the request. Try again or contact your department.");
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || "Could not complete the request. Try again or contact your department.");
+      }
       await signOutUser().catch(() => undefined);
       window.location.replace("/account-deletion-requested");
     } catch (failure) {
@@ -34,9 +37,9 @@ export default function AccountSettings() {
   return <div>
     <PageHeader title="Account settings" />
     <section className="space-y-3 rounded-lg border bg-card p-5">
-      <h2 className="font-semibold">Delete account</h2>
+      <h2 className="font-semibold">Delete Account</h2>
       {confirm ? <form className="max-w-lg space-y-3" onSubmit={request}>
-        <p className="text-sm">This will sign you out and disable your account. Your department will review the deletion request and handle any academic records it needs to keep.</p>
+        <p className="text-sm">This will sign you out and disable your account. If you are the only member of a project, it will be removed from the active workspace. The department keeps its academic records. If your project is shared, your HOD must resolve the membership before you can close this account.</p>
         <Label htmlFor="deletion-password">Confirm your password</Label>
         <Input id="deletion-password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

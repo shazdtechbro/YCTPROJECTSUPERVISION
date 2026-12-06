@@ -1,3 +1,4 @@
+import { headingCase } from "@/lib/display-case";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
@@ -34,7 +35,7 @@ export function PageHeader({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           {eyebrow && <div className="mb-3 flex flex-wrap gap-2">{eyebrow}</div>}
-          <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.03em] md:text-[34px]">{title}</h1>
+          <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.03em] md:text-[34px]">{typeof title === "string" ? headingCase(title) : title}</h1>
           {description && <p className="mt-1.5 text-[15px] text-ink-2 md:text-base">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div>}

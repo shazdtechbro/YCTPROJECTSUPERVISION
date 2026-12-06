@@ -51,15 +51,12 @@ export async function PATCH(
     { merge: true }
   );
 
+  batch.update(db.doc(`projects/${params.projectId}`), {
+    lastActivityAt: FieldValue.serverTimestamp(),
+    ...(wasOpen === nowDone ? { openTicketCount: FieldValue.increment(nowDone ? -1 : 1) } : {}),
+  });
+
   if (wasOpen && nowDone) {
-    batch.set(
-      db.doc(`projects/${params.projectId}`),
-      {
-        openTicketCount: FieldValue.increment(-1),
-        lastActivityAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
     batch.set(
       db.doc(`dashboard_stats/${project.supervisorId}`),
       {
@@ -69,11 +66,6 @@ export async function PATCH(
       { merge: true }
     );
   } else if (!wasOpen && !nowDone) {
-    batch.set(
-      db.doc(`projects/${params.projectId}`),
-      { openTicketCount: FieldValue.increment(1) },
-      { merge: true }
-    );
     batch.set(
       db.doc(`dashboard_stats/${project.supervisorId}`),
       { openTickets: FieldValue.increment(1) },

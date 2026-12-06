@@ -73,7 +73,7 @@ export default function SignUpPage() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-xl font-semibold tracking-tight">Create account</h1>
+      <h1 className="text-xl font-semibold tracking-tight">Create Account</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Set up your supervision workspace.
       </p>

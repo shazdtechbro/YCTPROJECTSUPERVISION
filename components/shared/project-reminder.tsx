@@ -40,7 +40,7 @@ export function ProjectReminder({ projectId, supervisorId, supervisorName }: {
   }
   const last = sentAt ?? previous.data;
   return <section id="project-reminder" className="scroll-mt-24 space-y-3 rounded-lg border bg-card p-4 sm:p-5">
-    <h2 className="font-semibold">Private supervisor reminder</h2>
+    <h2 className="font-semibold">Private Supervisor Reminder</h2>
     {supervisorId ? <form className="space-y-2" onSubmit={send}>
       <p className="text-sm">To {supervisorName || "the assigned supervisor"}</p>
       <Label htmlFor="reminder-note">Note (optional)</Label>

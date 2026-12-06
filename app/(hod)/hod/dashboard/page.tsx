@@ -1,24 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useDashboardWork } from "@/hooks/use-dashboard-work";
+import { countSupervisorWork, useDashboardWork } from "@/hooks/use-dashboard-work";
 import { AlertTriangle, BarChart3, Clock, FolderKanban, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/auth-context";
-import { getDepartmentActivity, getDepartmentDashboardStats, getDepartmentProjectsPage } from "@/lib/firestore";
+import { getDepartmentActivity, getDepartmentDashboardStats } from "@/lib/firestore";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ActivityChart } from "@/components/shared/activity-chart";
-import { ListSkeleton, StatCardsSkeleton } from "@/components/shared/skeletons";
+import { ListSkeleton } from "@/components/shared/skeletons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Initials, SectionCard, StatCard } from "@/components/app/stats";
 import { Reveal, Stagger, StaggerItem } from "@/components/app/motion";
 import { EmptyAllCaughtUp } from "@/components/illustrations";
-import type { ActivityPointDoc, DashboardStatsDoc, ProjectDoc } from "@/lib/types";
+import type { ActivityPointDoc, DashboardStatsDoc } from "@/lib/types";
 
 export default function HodDashboard() {
   const { claims, user } = useAuth();
@@ -27,16 +27,14 @@ export default function HodDashboard() {
 
   const rollups = useAsyncData<DashboardStatsDoc[]>(() => getDepartmentDashboardStats(dept), [dept]);
   const activity = useAsyncData<ActivityPointDoc[]>(() => getDepartmentActivity(dept, 30), [dept]);
-  const attention = useAsyncData<ProjectDoc[]>(async () => {
-    const page = await getDepartmentProjectsPage(dept, "all", { pageSize: 60 });
-    return page.items.filter((p) => p.milestoneStatus === "behind" || p.milestoneStatus === "stalled" || p.lateRegistrationStatus === "pending").slice(0, 5);
-  }, [dept]);
-
-  const list = rollups.data ?? [];
-  const totals = list.reduce(
-    (a, r) => ({ active: a.active + r.activeProjects, overdue: a.overdue + r.overdueCount, onTrack: a.onTrack + r.byMilestoneStatus.on_track, idle: a.idle + (r.activeProjects === 0 ? 1 : 0) }),
-    { active: 0, overdue: 0, onTrack: 0, idle: 0 }
-  );
+  const attention = (work.data?.attention ?? work.data?.overdue ?? []).slice(0, 5);
+  const bySupervisor = countSupervisorWork(work.data);
+  const list = (rollups.data ?? []).map(record => ({
+    ...record,
+    activeProjects: bySupervisor.get(record.supervisorId)?.active ?? 0,
+    overdueCount: bySupervisor.get(record.supervisorId)?.overdue ?? 0,
+  }));
+  const idle = list.filter(record => record.activeProjects === 0).length;
   const responders = list.filter((r) => r.avgResponseHours != null);
   const avg = responders.length ? Math.round((responders.reduce((s, r) => s + (r.avgResponseHours ?? 0), 0) / responders.length) * 10) / 10 : null;
   const maxLoad = Math.max(1, ...list.map((r) => r.activeProjects));
@@ -55,20 +53,12 @@ export default function HodDashboard() {
         </nav>
       </section>
 
-      <QueryState
-        phase={rollups.phase === "ready" && list.length === 0 ? "empty" : rollups.phase}
-        error={rollups.error}
-        onRetry={rollups.retry}
-        skeleton={<StatCardsSkeleton count={4} />}
-        empty={<EmptyState icon={BarChart3} title="No supervision data yet" description="Numbers appear once supervisors have active projects in the department." />}
-      >
-        <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-          <StaggerItem><StatCard dark label="Supervisors" value={list.length} icon={Users} href="/hod/supervisors" sub={totals.idle ? `${totals.idle} with no projects yet` : "All have projects"} /></StaggerItem>
-          <StaggerItem><StatCard label="Active projects" value={work.data?.active.length ?? "—"} icon={FolderKanban} href="/hod/work?filter=active" /></StaggerItem>
+      <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+          <StaggerItem><StatCard dark label="Supervisors" value={rollups.data ? list.length : "—"} icon={Users} href="/hod/supervisors" sub={work.data && list.length ? (idle ? `${idle} with no active projects` : "All have active projects") : undefined} /></StaggerItem>
+          <StaggerItem><StatCard label="Active projects" value={work.data?.active.length ?? "—"} icon={FolderKanban} href="/hod/work?filter=active" sub="All supervisors in this department" /></StaggerItem>
           <StaggerItem><StatCard label="Overdue projects" value={work.data?.overdue.length ?? "—"} icon={AlertTriangle} overdue={Boolean(work.data?.overdue.length)} href="/hod/work?filter=overdue" /></StaggerItem>
           <StaggerItem><StatCard label="Avg. response" value={avg == null ? "No replies yet" : `${avg}h`} icon={Clock} sub="Time to first reply" /></StaggerItem>
-        </Stagger>
-      </QueryState>
+      </Stagger>
 
       {Boolean((work.data?.registrations.length ?? 0) + (work.data?.unassigned.length ?? 0)) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/hod/work?filter=registrations">Late registrations</Link>}
       {Boolean(work.data?.reassignments.length) && <p className="mt-3"><Link className="font-medium text-primary underline" href="/hod/work?filter=reassignments">Reassignment requests ({work.data?.reassignments.length})</Link></p>}
@@ -91,20 +81,21 @@ export default function HodDashboard() {
           </SectionCard>
         </Reveal>
         <Reveal delay={0.06}>
-          <SectionCard title="Needs attention" action={<Link href="/hod/projects" className="text-[13px] font-semibold text-brand-700">All projects</Link>}>
+          <SectionCard title="Needs Attention" action={<Link href="/hod/projects" className="text-[13px] font-semibold text-brand-700">All projects</Link>}>
+            {attention.length > 0 && <p className="mb-3 text-xs text-muted-foreground">Showing up to five projects that need attention.</p>}
             <QueryState
-              phase={attention.phase === "ready" && (attention.data?.length ?? 0) === 0 ? "empty" : attention.phase}
-              error={attention.error}
-              onRetry={attention.retry}
+              phase={work.phase === "ready" && !attention.length ? "empty" : work.phase}
+              error={work.error}
+              onRetry={work.retry}
               skeleton={<ListSkeleton rows={3} />}
               empty={<EmptyState className="min-h-[200px] border-0 bg-transparent p-0" art={<EmptyAllCaughtUp />} title="Everything is on track" />}
             >
               <ul className="space-y-3">
-                {(attention.data ?? []).map((p) => (
+                {attention.map((p) => (
                   <li key={p.id}>
                     <Link href={`/hod/projects/${p.id}`} className="block rounded-xl border border-line p-3 hover:border-ink-3">
                       <div className="flex items-start justify-between gap-2"><span className="line-clamp-2 text-[13px] font-semibold">{p.title}</span><StatusBadge status={p.milestoneStatus} /></div>
-                      <div className="mt-1 text-xs text-ink-3">{p.supervisorName} · {p.milestoneReason}</div>
+                      <div className="mt-1 text-xs text-ink-3">{p.supervisor} · {p.milestoneReason}</div>
                     </Link>
                   </li>
                 ))}

@@ -12,6 +12,7 @@ export async function GET() {
     .where("role", "==", "supervisor")
     .get();
   const supervisors = result.docs
+    .filter(doc => doc.get("deactivated") !== true)
     .map((doc) => ({
       id: doc.id,
       displayName: String(doc.get("displayName") ?? "Supervisor"),

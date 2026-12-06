@@ -2,15 +2,14 @@ import "server-only";
 
 import {
   FieldValue,
-  Timestamp,
   type DocumentReference,
   type WriteBatch,
 } from "firebase-admin/firestore";
 
 import { getAdminDb } from "@/lib/firebase-admin";
-import { defenceInstant } from "@/lib/defence-schedule";
+import type { DefenceSchedule } from "@/lib/defence-schedule";
 import { loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
+import { projectMilestoneVerdict } from "@/lib/milestone";
 import type { ProjectDoc } from "@/lib/types";
 
 export interface AdminProject extends Omit<ProjectDoc, "id"> {
@@ -25,53 +24,15 @@ export async function loadProjectAdmin(
   return { id: snap.id, ...(snap.data() as Omit<ProjectDoc, "id">) };
 }
 
-function tsToDate(v: unknown): Date | null {
-  if (v instanceof Timestamp) return v.toDate();
-  return null;
-}
-
-/**
- * Run the pure milestone function against a project's already-denormalised
- * fields and queue the result onto `batch`. Returns the verdict so callers can
- * also fold `overdueCount` deltas into `dashboard_stats`.
- */
+/** Writes the same project-health verdict that the detail view and cron use. */
 export async function applyMilestone(
   batch: WriteBatch,
   ref: DocumentReference,
-  project: Pick<
-    ProjectDoc,
-    | "defenseDate"
-    | "department"
-    | "createdAt"
-    | "progressPct"
-    | "lastSubmissionAt"
-    | "lastActivityAt"
-    | "ticketsLast30Days"
-    | "finalApproved"
-    | "milestoneStatus"
-    | "proposalStatus"
-    | "chapterStatuses"
-    | "stageDeadlines"
-    | "lateRegistrationStatus"
-    | "topicStatus"
-    | "finalSubmissionStatus"
-    | "status"
-  >,
-  now = new Date()
+  project: Parameters<typeof projectMilestoneVerdict>[0],
+  options?: { schedule: DefenceSchedule | null; now?: Date },
 ) {
-  const schedule = await loadDepartmentDefence(project.department);
-  const verdict = computeMilestoneStatus({
-    ...projectMilestoneInputs(project),
-    defenseDate: project.defenseDate ?? null,
-    officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
-    projectStartedAt: tsToDate(project.createdAt),
-    chapterProgress: project.progressPct,
-    lastSubmissionDate: tsToDate(project.lastSubmissionAt),
-    lastActivityDate: tsToDate(project.lastActivityAt) ?? now,
-    ticketsLast30Days: project.ticketsLast30Days ?? 0,
-    finalApproved: Boolean(project.finalApproved),
-    now,
-  });
+  const schedule = options ? options.schedule : await loadDepartmentDefence(project.department);
+  const verdict = projectMilestoneVerdict(project, schedule, options?.now);
   batch.set(
     ref,
     {

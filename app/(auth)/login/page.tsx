@@ -59,7 +59,7 @@ function LoginForm() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-xl font-black tracking-tight">Sign in</h1>
+      <h1 className="text-xl font-black tracking-tight">Sign In</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Choose your role. Students use a matriculation number. Supervisors and HODs use their email address.
       </p>

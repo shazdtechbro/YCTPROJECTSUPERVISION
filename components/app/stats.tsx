@@ -1,5 +1,6 @@
 "use client";
 
+import { headingCase } from "@/lib/display-case";
 import { motion, useInView, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRef } from "react";
@@ -94,7 +95,7 @@ export function SectionCard({ title, action, children, className }: { title?: Re
     <section className={cn("rounded-[20px] border border-line bg-card p-4 shadow-card md:p-6", className)}>
       {(title || action) && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="font-display text-lg font-bold">{title}</h2>}
+          {title && <h2 className="font-display text-lg font-bold">{typeof title === "string" ? headingCase(title) : title}</h2>}
           {action}
         </div>
       )}

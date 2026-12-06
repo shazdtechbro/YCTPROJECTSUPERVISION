@@ -1,14 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type WriteBatch } from "firebase-admin/firestore";
 
 import { getAdminDb } from "@/lib/firebase-admin";
 import { getSessionUser } from "@/lib/auth/session";
 import { bumpStats } from "@/lib/server/stats";
 import { applyMilestone } from "@/lib/server/project-writes";
+import { departmentDefencePublication, departmentDefenceRef } from "@/lib/server/department-defence";
 import { queueNotification } from "@/lib/server/notify";
 import { bumpDailyActivity } from "@/lib/server/activity";
 import { projectHref } from "@/lib/routes";
 import type { SubmissionKind } from "@/lib/types";
+import { isCalendarDate } from "@/lib/dates";
+import { isPastStageDeadline } from "@/lib/milestone";
+import type { ProjectStage } from "@/lib/project-stages";
 import { lateRegistrationBlocksChapters } from "@/lib/late-registration";
 
 export const runtime = "nodejs";
@@ -152,8 +156,23 @@ export async function POST(
       );
     }
 
+    const { schedule } = departmentDefencePublication(await tx.get(departmentDefenceRef(project.department)));
     const projectRef = db.doc(`projects/${params.projectId}`);
     const subsCol = projectRef.collection("submissions");
+    const chapterStage = subKind === "chapter" || subKind === "revision";
+    const stage: ProjectStage | undefined = subKind === "proposal" ? "proposal"
+      : chapterStage && chapterNumber ? `chapter${chapterNumber}` as ProjectStage : undefined;
+    const deadline = stage ? project.stageDeadlines?.[stage] : undefined;
+    const previousId = subKind === "proposal" ? project.latestProposalSubmissionId
+      : subKind === "final" ? project.latestFinalSubmissionId
+      : chapterStage && chapterNumber
+        ? (project as typeof project & { latestChapterSubmissionIds?: Record<number, string> }).latestChapterSubmissionIds?.[chapterNumber]
+        : undefined;
+    const revision = previousId ? await tx.get(subsCol.doc(previousId)) : null;
+    const revisionDeadline = revision?.get("status") === "changes_requested" ? revision.get("revisionDueDate") : null;
+    const deadlineAtSubmission = [deadline, revisionDeadline].filter(isCalendarDate).sort().at(-1) ?? null;
+    const receivedAt = new Date();
+    const missedDeadline = isPastStageDeadline(deadlineAtSubmission, receivedAt);
     const version =
       ((project as typeof project & { submissionCount?: number })
         .submissionCount ?? previousCount) + 1;
@@ -183,6 +202,8 @@ export async function POST(
       storagePath,
       fileName,
       fileSize,
+      deadlineAtSubmission,
+      submittedAfterDeadline: missedDeadline,
       submittedById: user.uid,
       submittedByName: user.name ?? "",
       commentCount: 0,
@@ -207,9 +228,10 @@ export async function POST(
         lastActivityAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
         submissionCount: version,
+        ...(missedDeadline ? { submittedAfterStageDeadline: true } : {}),
         chapterStatuses,
         ...(subKind === "proposal" ? { proposalStatus: "in_review", latestProposalSubmissionId: subRef.id } : {}),
-        ...(subKind === "final" ? { finalSubmissionStatus: "pending_review" } : {}),
+        ...(subKind === "final" ? { finalSubmissionStatus: "pending_review", latestFinalSubmissionId: subRef.id } : {}),
         ...(chapterNumber
           ? { latestChapterSubmissionIds: { [chapterNumber]: subRef.id } }
           : {}),
@@ -225,9 +247,9 @@ export async function POST(
       ...(subKind === "proposal" ? { proposalStatus: "in_review" } : {}),
       ...(subKind === "final" ? { finalSubmissionStatus: "pending_review" } : {}),
       progressPct,
-      lastSubmissionAt: FieldValue.serverTimestamp() as never,
-      lastActivityAt: FieldValue.serverTimestamp() as never,
-    });
+      lastSubmissionAt: Timestamp.fromDate(receivedAt) as typeof project.lastSubmissionAt,
+      submittedAfterStageDeadline: missedDeadline ? true : project.submittedAfterStageDeadline,
+    }, { schedule, now: receivedAt });
 
     bumpStats(batch, db, project.supervisorId, { pendingSubmissions: 1 });
 

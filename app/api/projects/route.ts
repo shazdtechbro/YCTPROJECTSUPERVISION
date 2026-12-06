@@ -1,5 +1,7 @@
+import { computeMilestoneStatus } from "@/lib/milestone";
+import { defenceInstant, type DefenceSchedule } from "@/lib/defence-schedule";
 import { isCalendarDate } from "@/lib/dates";
-import { departmentDefenceRef, firstDefencePublication, isLateStudent } from "@/lib/server/department-defence";
+import { departmentDefencePublication, departmentDefenceRef, isLateStudent } from "@/lib/server/department-defence";
 import { formatProjectTitle } from "@/lib/project-title";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
@@ -9,6 +11,14 @@ import { getSessionUser } from "@/lib/auth/session";
 import { bumpStats } from "@/lib/server/stats";
 import { queueNotification } from "@/lib/server/notify";
 import { isMatricNumber, normalizeMatricNumber } from "@/lib/matric";
+
+function initialProjectHealth(schedule: DefenceSchedule | null, lateRegistration: boolean) {
+  return computeMilestoneStatus({
+    defenseDate: null, officialDefenceAt: schedule ? defenceInstant(schedule) : undefined, allChaptersApproved: false,
+    chapterProgress: 0, lateRegistration, finalApproved: false, waitingForReview: true,
+    lastSubmissionDate: null, lastActivityDate: null, ticketsLast30Days: 0,
+  });
+}
 
 export const runtime = "nodejs";
 
@@ -96,6 +106,7 @@ export async function POST(req: NextRequest) {
     if (
       !ownerSnap.exists ||
       ownerSnap.get("role") !== "student" ||
+      ownerSnap.get("deactivated") === true ||
       ownerSnap.get("department") !== user.department
     ) {
       return NextResponse.json(
@@ -148,16 +159,19 @@ export async function POST(req: NextRequest) {
         const partners = await Promise.all(
           partnerUserRefs.map((ref) => tx.get(ref)),
         );
-        const publication = firstDefencePublication(await tx.get(departmentDefenceRef(user.department)));
-        const lateRegistrationStudentIds = [currentOwner, ...partners].filter((student) => isLateStudent(student, publication)).map(student => student.id);
+        const publication = departmentDefencePublication(await tx.get(departmentDefenceRef(user.department)));
+        const lateRegistrationStudentIds = [currentOwner, ...partners].filter((student) => isLateStudent(student, publication.firstPublishedAt)).map(student => student.id);
         const late = lateRegistrationStudentIds.length > 0;
+        const verdict = initialProjectHealth(publication.schedule, late);
         if (
           !supervisorSnap.exists ||
           supervisorSnap.get("role") !== "supervisor" ||
+          supervisorSnap.get("deactivated") === true ||
           supervisorSnap.get("department") !== user.department
         ) {
           throw new Error("Choose a supervisor in your department.");
         }
+        if (currentOwner.get("deactivated") === true) throw new Error("Your student profile is no longer active.");
         if (currentOwner.get("projectId"))
           throw new Error("You already belong to a project.");
         if (
@@ -165,6 +179,7 @@ export async function POST(req: NextRequest) {
             (p) =>
               !p.exists ||
               p.get("role") !== "student" ||
+              p.get("deactivated") === true ||
               p.get("department") !== user.department ||
               p.get("projectId"),
           )
@@ -189,8 +204,8 @@ export async function POST(req: NextRequest) {
           status: "active",
           topicStatus: "pending",
           topicDecisionNote: "",
-          milestoneStatus: late ? "behind" : "not_started",
-          milestoneReason: late ? "Late registration pending supervisor approval." : "Topic awaiting supervisor review.",
+          milestoneStatus: verdict.status,
+          milestoneReason: verdict.reason,
           ...(late ? { lateRegistrationStatus: "pending", lateRegistrationStudentIds } : {}),
           studentId: user.uid,
           studentName: ownerData.displayName,
@@ -226,6 +241,7 @@ export async function POST(req: NextRequest) {
           db.doc(`dashboard_stats/${supervisorId}`),
           {
             activeProjects: FieldValue.increment(1),
+            ...(verdict.status === "stalled" ? { overdueCount: FieldValue.increment(1) } : {}),
             byMilestoneStatus: { [projectData.milestoneStatus]: FieldValue.increment(1) },
             updatedAt: FieldValue.serverTimestamp(),
             lastActivityAt: FieldValue.serverTimestamp(),
@@ -350,7 +366,7 @@ export async function POST(req: NextRequest) {
     studentSnap = q.docs[0];
   }
   const student = studentSnap?.data();
-  if (!studentSnap?.exists || student?.role !== "student") {
+  if (!studentSnap?.exists || student?.role !== "student" || student.deactivated === true) {
     return NextResponse.json(
       { error: "No student account found for that matric number" },
       { status: 404 },
@@ -370,8 +386,9 @@ export async function POST(req: NextRequest) {
   }
 
   const resolvedStudentId = studentSnap.id;
-  const publication = firstDefencePublication(await departmentDefenceRef(user.department).get());
-  const late = isLateStudent(studentSnap, publication);
+  const publication = departmentDefencePublication(await departmentDefenceRef(user.department).get());
+  const late = isLateStudent(studentSnap, publication.firstPublishedAt);
+  const verdict = initialProjectHealth(publication.schedule, late);
   const projectRef = db.collection("projects").doc();
   const batch = db.batch();
 
@@ -380,8 +397,8 @@ export async function POST(req: NextRequest) {
     abstract: abstract.trim(),
     department: user.department,
     status: "active",
-    milestoneStatus: late ? "behind" : "not_started",
-    milestoneReason: late ? "Late registration pending supervisor approval." : "Topic awaiting supervisor review.",
+    milestoneStatus: verdict.status,
+    milestoneReason: verdict.reason,
     ...(late ? { lateRegistrationStatus: "pending", lateRegistrationStudentIds: [resolvedStudentId] } : {}),
     topicStatus: "pending",
     topicDecisionNote: "",
@@ -423,10 +440,10 @@ export async function POST(req: NextRequest) {
     { merge: true },
   );
 
-  bumpStats(batch, db, user.uid, { activeProjects: 1 });
+  bumpStats(batch, db, user.uid, { activeProjects: 1, overdueCount: Number(verdict.status === "stalled") });
   batch.set(
     db.doc(`dashboard_stats/${user.uid}`),
-    { byMilestoneStatus: { [late ? "behind" : "not_started"]: FieldValue.increment(1) } },
+    { byMilestoneStatus: { [verdict.status]: FieldValue.increment(1) } },
     { merge: true },
   );
 

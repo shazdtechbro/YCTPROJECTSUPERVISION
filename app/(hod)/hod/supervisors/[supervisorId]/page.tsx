@@ -5,8 +5,11 @@ import { AlertTriangle, Clock, FileClock, FolderKanban } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   getDashboardStats,
-  getDepartmentProjectsPage,
+  getDepartmentSupervisorProjectsPage,
 } from "@/lib/firestore";
+import { usePaginatedQuery } from "@/hooks/use-paginated-query";
+import { useDashboardWork, countSupervisorWork } from "@/hooks/use-dashboard-work";
+import { Button } from "@/components/ui/button";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -17,14 +20,15 @@ import {
 } from "@/components/shared/skeletons";
 import { StatCard } from "@/components/app/stats";
 import { ProjectTable } from "@/components/app/project-list";
-import type { DashboardStatsDoc, ProjectDoc } from "@/lib/types";
+import type { DashboardStatsDoc } from "@/lib/types";
 
 export default function SupervisorDrilldown({
   params,
 }: {
   params: { supervisorId: string };
 }) {
-  const { claims } = useAuth();
+  const { claims, user } = useAuth();
+  const work = useDashboardWork(user?.uid ?? "");
   const dept = claims.department ?? "";
   const sid = params.supervisorId;
 
@@ -32,10 +36,11 @@ export default function SupervisorDrilldown({
     () => getDashboardStats(sid),
     [sid]
   );
-  const projects = useAsyncData<ProjectDoc[]>(async () => {
-    const page = await getDepartmentProjectsPage(dept, "all", { pageSize: 100 });
-    return page.items.filter((p) => p.supervisorId === sid);
-  }, [dept, sid]);
+  const projects = usePaginatedQuery(
+    (page) => getDepartmentSupervisorProjectsPage(dept, sid, page),
+    [dept, sid]
+  );
+  const counts = countSupervisorWork(work.data).get(sid);
 
   return (
     <div className="space-y-6">
@@ -45,7 +50,7 @@ export default function SupervisorDrilldown({
           { label: stats.data?.supervisorName ?? "Supervisor" },
         ]}
         title={stats.data?.supervisorName ?? "Supervisor"}
-        description="Supervision load, responsiveness and every project they look after."
+        description="Projects assigned to this supervisor. Department totals include all supervisors."
       />
 
       <QueryState
@@ -62,8 +67,8 @@ export default function SupervisorDrilldown({
       >
         {stats.data && (
           <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-            <StatCard dark label="Active projects" value={stats.data.activeProjects} icon={FolderKanban} />
-            <StatCard label="Overdue" value={stats.data.overdueCount} icon={AlertTriangle} />
+            <StatCard dark label="Active projects" value={work.data ? (counts?.active ?? 0) : "—"} icon={FolderKanban} />
+            <StatCard label="Overdue" value={work.data ? (counts?.overdue ?? 0) : "—"} icon={AlertTriangle} />
             <StatCard label="Pending reviews" value={stats.data.pendingSubmissions} icon={FileClock} />
             <StatCard label="Avg. response" value={stats.data.avgResponseHours == null ? "No replies yet" : `${stats.data.avgResponseHours}h`} icon={Clock} />
           </div>
@@ -87,7 +92,8 @@ export default function SupervisorDrilldown({
               />
             }
           >
-            <ProjectTable items={projects.data ?? []} hrefFor={(p) => `/hod/projects/${p.id}`} showSupervisor={false} showStage />
+            <ProjectTable items={projects.items} hrefFor={(p) => `/hod/projects/${p.id}`} showSupervisor={false} showStage />
+            {projects.hasMore && <Button className="mt-4" variant="outline" onClick={projects.loadMore} disabled={projects.loadingMore}>{projects.loadingMore ? "Loading…" : "Load more projects"}</Button>}
           </QueryState>
         </div>
       </section>

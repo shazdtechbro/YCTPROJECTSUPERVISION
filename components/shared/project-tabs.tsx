@@ -19,6 +19,7 @@ import { lateRegistrationBlocksChapters } from "@/lib/late-registration";
 import { ProjectDefenceDate } from "./project-defence-date";
 import { ProjectWorkflowPanel } from "./project-workflow-panel";
 import { ProjectReminder } from "./project-reminder";
+import { RemoveProjectAction } from "./remove-project";
 import { Reassignment } from "./reassignment";
 import {
   Tabs,
@@ -189,6 +190,7 @@ function Inner({
                 {role === "hod" && <ProjectReminder key={projectId} projectId={projectId} supervisorId={project.data.supervisorId} supervisorName={project.data.supervisorName} />}
                 {role === "hod" && <Reassignment key={projectId} project={project.data} role="hod" onChanged={() => setNonce(n => n + 1)} />}
                 <ProjectWorkflowPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
+                {role === "hod" && <RemoveProjectAction projectId={projectId} />}
                 <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
                 </div>
               </TabsContent>

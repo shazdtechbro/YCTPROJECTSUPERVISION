@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { ChevronRight, HelpCircle, Users } from "lucide-react";
 
+import { countSupervisorWork, useDashboardWork } from "@/hooks/use-dashboard-work";
 import { useAuth } from "@/lib/auth/auth-context";
 import { getDepartmentDashboardStats } from "@/lib/firestore";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
 import { Initials } from "@/components/app/stats";
@@ -16,13 +18,15 @@ import { cn } from "@/lib/utils";
 import type { DashboardStatsDoc } from "@/lib/types";
 
 export default function HodSupervisors() {
-  const { claims } = useAuth();
+  const { claims, user } = useAuth();
+  const work = useDashboardWork(user?.uid ?? "");
+  const counts = countSupervisorWork(work.data);
   const dept = claims.department ?? "";
   const rollups = useAsyncData<DashboardStatsDoc[]>(() => getDepartmentDashboardStats(dept), [dept]);
 
   return (
     <div>
-      <PageHeader title="Supervisors" />
+      <PageHeader title="Supervisors" description="Each supervisor card shows their own projects, not the department total." actions={<><Button asChild variant="outline"><Link href="/hod/work?filter=active">All Active Projects{work.data ? ` (${work.data.active.length})` : ""}</Link></Button><Button asChild variant="outline"><Link href="/hod/members">Manage Profiles</Link></Button></>} />
       <QueryState
         phase={rollups.phase}
         error={rollups.error}
@@ -31,7 +35,7 @@ export default function HodSupervisors() {
         empty={<EmptyState icon={Users} title="No supervisors yet" description="Supervisor accounts with active projects appear here." />}
       >
         <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(rollups.data ?? []).slice().sort((a, b) => b.overdueCount - a.overdueCount).map((r) => (
+          {(rollups.data ?? []).map(r => ({ ...r, activeProjects: counts.get(r.supervisorId)?.active ?? 0, overdueCount: counts.get(r.supervisorId)?.overdue ?? 0 })).sort((a, b) => b.overdueCount - a.overdueCount).map((r) => (
             <StaggerItem key={r.id}>
               <Link href={`/hod/supervisors/${r.supervisorId}`} className="lift block h-full rounded-[20px] border border-line bg-card p-5 shadow-card">
                 <div className="flex items-center gap-3">
@@ -40,11 +44,11 @@ export default function HodSupervisors() {
                   <span className="grid h-10 w-10 place-items-center rounded-xl border border-line"><ChevronRight className="h-4 w-4" /></span>
                 </div>
                 <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-                  <Tile label="Active" value={r.activeProjects} />
-                  <Tile label="Overdue" value={r.overdueCount} warn={r.overdueCount > 0} />
+                  <Tile label="Active" value={work.data ? r.activeProjects : "—"} />
+                  <Tile label="Overdue" value={work.data ? r.overdueCount : "—"} warn={r.overdueCount > 0} />
                   <Tile label="Response" value={r.avgResponseHours == null ? "None yet" : `${r.avgResponseHours}h`} small={r.avgResponseHours == null} />
                 </div>
-                {r.activeProjects === 0 && <div className="mt-4 flex items-center gap-1.5 text-xs text-ink-3"><HelpCircle className="h-4 w-4" />No projects assigned yet</div>}
+                {work.data && r.activeProjects === 0 && <div className="mt-4 flex items-center gap-1.5 text-xs text-ink-3"><HelpCircle className="h-4 w-4" />No projects assigned yet</div>}
               </Link>
             </StaggerItem>
           ))}

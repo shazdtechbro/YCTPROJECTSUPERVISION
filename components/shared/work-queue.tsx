@@ -29,7 +29,7 @@ function Queue({ role }: { role: "supervisor" | "hod" }) {
   const [count, setCount] = useState(25);
   return (
     <div>
-      <PageHeader title={labels[selected]} actions={<Button asChild variant="outline"><Link href={`/${role}/projects`}>All projects</Link></Button>} />
+      <PageHeader title={labels[selected]} description={queue.data ? `${rows.length} ${rows.length === 1 ? "record" : "records"} ${role === "hod" ? "across the department" : "assigned to you"}` : undefined} actions={<Button asChild variant="outline"><Link href={`/${role}/projects`}>All projects</Link></Button>} />
       <QueryState phase={queue.data ? "ready" : queue.phase} error={queue.error} onRetry={queue.retry} skeleton={<p>Loading project work…</p>} empty={<p>No matching records.</p>}>
         {rows.length ? <ul className="divide-y rounded-lg border bg-card">
           {rows.slice(0, count).map(row => <li key={row.submissionId ?? row.id} className="space-y-1 p-4">
@@ -43,7 +43,7 @@ function Queue({ role }: { role: "supervisor" | "hod" }) {
         {rows.length > count && <Button className="mt-3" variant="outline" onClick={() => setCount(count + 25)}>Load more</Button>}
       </QueryState>
       {role === "hod" && selected === "registrations" && Boolean(queue.data?.unassigned.length) && <section className="mt-5 space-y-2 rounded-lg border bg-card p-4">
-        <h2 className="font-semibold">Awaiting a supervisor</h2>
+        <h2 className="font-semibold">Awaiting a Supervisor</h2>
         <ul>{queue.data?.unassigned.map(student => <li key={student.id}>{student.name} · {student.matricNumber}</li>)}</ul>
       </section>}
     </div>

@@ -1,3 +1,4 @@
+import { normalizePersonName } from "@/lib/display-case";
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (!DEPARTMENTS.includes(department as (typeof DEPARTMENTS)[number])) {
     return NextResponse.json({ error: "Unknown department" }, { status: 400 });
   }
-  if (displayName.trim().length < 2) {
+  if (normalizePersonName(displayName).length < 2) {
     return NextResponse.json({ error: "Name is too short" }, { status: 400 });
   }
 
@@ -111,7 +112,7 @@ export async function POST(req: NextRequest) {
   const batch = db.batch();
   batch.create(userRef, {
     uid,
-    displayName: displayName.trim(),
+    displayName: normalizePersonName(displayName),
     email: verifiedEmail?.endsWith("@students.project-supervision.invalid") ? "" : (verifiedEmail ?? ""),
     ...(verifiedEmail?.endsWith("@students.project-supervision.invalid") ? { authEmail: verifiedEmail } : {}),
     role,
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
   if (role === "supervisor") {
     batch.set(db.doc(`dashboard_stats/${uid}`), {
       supervisorId: uid,
-      supervisorName: displayName.trim(),
+      supervisorName: normalizePersonName(displayName),
       department,
       activeProjects: 0,
       overdueCount: 0,

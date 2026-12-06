@@ -90,10 +90,9 @@ export async function POST(
   }
   batch.set(subRef, patch, { merge: true });
 
-  batch.set(
+  batch.update(
     db.doc(`projects/${params.projectId}`),
     { lastActivityAt: FieldValue.serverTimestamp() },
-    { merge: true },
   );
   batch.set(
     db.doc(`dashboard_stats/${project.supervisorId}`),

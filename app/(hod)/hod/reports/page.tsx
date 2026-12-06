@@ -9,8 +9,8 @@ import { StatCard } from "@/components/app/stats";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   getDepartmentActivity,
-  getDepartmentDashboardStats,
 } from "@/lib/firestore";
+import { useDashboardWork } from "@/hooks/use-dashboard-work";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -18,29 +18,18 @@ import { PageHeader } from "@/components/shared/page-header";
 import { ActivityChart } from "@/components/shared/activity-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ActivityPointDoc, DashboardStatsDoc } from "@/lib/types";
+import type { ActivityPointDoc } from "@/lib/types";
 
 export default function HodReports() {
-  const { claims } = useAuth();
+  const { claims, user } = useAuth();
   const dept = claims.department ?? "";
 
   const activity = useAsyncData<ActivityPointDoc[]>(
     () => getDepartmentActivity(dept, 60),
     [dept]
   );
-  const rollups = useAsyncData<DashboardStatsDoc[]>(
-    () => getDepartmentDashboardStats(dept),
-    [dept]
-  );
-
-  const milestone = (rollups.data ?? []).reduce(
-    (a, r) => ({
-      on_track: a.on_track + r.byMilestoneStatus.on_track,
-      behind: a.behind + r.byMilestoneStatus.behind,
-      stalled: a.stalled + r.byMilestoneStatus.stalled,
-    }),
-    { on_track: 0, behind: 0, stalled: 0 }
-  );
+  const work = useDashboardWork(user?.uid ?? "");
+  const milestone = work.data?.byMilestoneStatus ?? { on_track: 0, behind: 0, stalled: 0 };
   const mTotal =
     milestone.on_track + milestone.behind + milestone.stalled || 1;
   const totalActivity = (activity.data ?? []).reduce(
@@ -95,9 +84,10 @@ export default function HodReports() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Project health</CardTitle>
+          <CardTitle>Project Health</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          <QueryState phase={work.phase} error={work.error} onRetry={work.retry} skeleton={<Skeleton className="h-20 rounded-lg" />} empty={<EmptyState icon={BarChart3} title="No Project Health Data" />}>
           <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-cream-2">
             <span
               className="bg-[hsl(var(--status-on-track))]"
@@ -113,10 +103,11 @@ export default function HodReports() {
             />
           </div>
           <div className="grid grid-cols-3 gap-3 text-center">
-            <Legend label="On track" value={milestone.on_track} tone="on-track" health="on_track" />
+            <Legend label="On Track" value={milestone.on_track} tone="on-track" health="on_track" />
             <Legend label="Behind" value={milestone.behind} tone="behind" health="behind" />
             <Legend label="Overdue" value={milestone.stalled} tone="stalled" health="stalled" />
           </div>
+          </QueryState>
         </CardContent>
       </Card>
     </div>
@@ -136,7 +127,7 @@ function Legend({
 }) {
   return (
     <Link href={`/hod/projects?health=${health}`} className="rounded-lg p-2 hover:bg-cream-2 focus-visible:ring-2">
-      <p className={`font-display text-2xl font-extrabold tnum text-[hsl(var(--status-${tone}))]`}>
+      <p className="font-display text-2xl font-extrabold tnum" style={{ color: `hsl(var(--status-${tone}))` }}>
         {value}
       </p>
       <p className="text-xs text-ink-3">

@@ -1,3 +1,4 @@
+import { headingCase } from "@/lib/display-case";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -31,12 +32,12 @@ CardHeader.displayName = "CardHeader";
 const CardTitle = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => (
   <h3
     ref={ref}
     className={cn("font-display text-lg font-bold tracking-tight", className)}
     {...props}
-  />
+  >{typeof children === "string" ? headingCase(children) : children}</h3>
 ));
 CardTitle.displayName = "CardTitle";
 

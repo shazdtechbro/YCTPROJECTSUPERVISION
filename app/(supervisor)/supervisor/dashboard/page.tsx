@@ -52,7 +52,7 @@ export default function SupervisorDashboard() {
       {Boolean(work.data?.registrations.length) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/supervisor/work?filter=registrations">Late registration approvals ({work.data?.registrations.length})</Link>}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_360px]">
         <Queue uid={uid} />
-        {stats.data && <HealthDonut stats={stats.data} />}
+        {work.data && <HealthDonut stats={work.data} />}
       </div>
     </div>
   );

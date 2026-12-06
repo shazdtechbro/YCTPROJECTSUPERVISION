@@ -3,6 +3,7 @@ import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 import { getSessionUser } from "@/lib/auth/session";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { queueNotification } from "@/lib/server/notify";
+import { canManageDepartmentRoster } from "@/lib/roster-access";
 import type { ProjectDoc } from "@/lib/types";
 
 type Context = { params: { projectId: string } };
@@ -12,12 +13,14 @@ export async function GET(_: NextRequest, { params }: Context) {
   if (user?.role !== "hod") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const db = getAdminDb();
   const project = await db.doc(`projects/${params.projectId}`).get();
-  if (project.get("department") !== user.department || !project.get("reassignmentRequestedBy")) {
+  const canInitiate = canManageDepartmentRoster(user, process.env.YCT_ROSTER_MANAGER_UIDS);
+  if (project.get("department") !== user.department || project.get("status") === "archived" ||
+      (!project.get("reassignmentRequestedBy") && !canInitiate)) {
     return NextResponse.json({ error: "No reassignment request is available." }, { status: 404 });
   }
   const staff = await db.collection("users").where("department", "==", user.department).get();
-  return NextResponse.json({ supervisors: staff.docs.filter(s => s.get("role") === "supervisor" && s.id !== project.get("supervisorId"))
-    .map(s => ({ id: s.id, name: s.get("displayName") as string })) });
+  return NextResponse.json({ supervisors: staff.docs.filter(s => s.get("role") === "supervisor" && s.get("deactivated") !== true && s.id !== project.get("supervisorId"))
+    .map(s => ({ id: s.id, name: s.get("displayName") as string })), canInitiate });
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
@@ -44,12 +47,14 @@ export async function POST(req: NextRequest, { params }: Context) {
       return NextResponse.json({ status: "pending" });
     }
     if (!project.reassignmentRequestedBy && project.supervisorId === incoming) return NextResponse.json({ status: "reassigned" });
-    if (!project.reassignmentRequestedBy || project.reassignmentRequestedBy !== project.supervisorId || project.supervisorId === incoming ||
+    const canInitiate = canManageDepartmentRoster(user, process.env.YCT_ROSTER_MANAGER_UIDS);
+    const hasRequest = Boolean(project.reassignmentRequestedBy) && project.reassignmentRequestedBy === project.supervisorId;
+    if ((!hasRequest && !canInitiate) || project.supervisorId === incoming ||
         input.expectedSupervisorId !== project.supervisorId) {
       return NextResponse.json({ error: "The assignment changed. Refresh the project and try again." }, { status: 409 });
     }
     const recipient = await tx.get(db.doc(`users/${incoming}`));
-    if (recipient.get("department") !== user.department || recipient.get("role") !== "supervisor") {
+    if (recipient.get("department") !== user.department || recipient.get("role") !== "supervisor" || recipient.get("deactivated") === true) {
       return NextResponse.json({ error: "Choose a supervisor in your department." }, { status: 400 });
     }
     const memberIds = project.memberIds?.length ? project.memberIds : [project.studentId];
@@ -60,6 +65,7 @@ export async function POST(req: NextRequest, { params }: Context) {
       if (member.get("projectId") === params.projectId) tx.set(db.doc(`users/${memberIds[index]}`), { supervisorId: incoming }, { merge: true });
     });
     for (const [staffId, sign] of [[project.supervisorId, -1], [incoming, 1]] as const) {
+      if (!staffId) continue;
       tx.set(db.doc(`dashboard_stats/${staffId}`), {
         activeProjects: FieldValue.increment(project.status === "active" ? sign : 0),
         overdueCount: FieldValue.increment(project.milestoneStatus === "stalled" ? sign : 0),

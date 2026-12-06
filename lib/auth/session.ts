@@ -45,7 +45,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   try {
     const decoded = await getAdminAuth().verifySessionCookie(token, true);
     const user = toSessionUser(decoded);
-    if (user?.role === "student" && (await getAdminDb().doc(`users/${user.uid}`).get()).get("deactivated") === true) return null;
+    if (user && (await getAdminDb().doc(`users/${user.uid}`).get()).get("deactivated") === true) return null;
     return user;
   } catch {
     return null;

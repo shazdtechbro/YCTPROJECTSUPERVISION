@@ -20,6 +20,7 @@ import type {
   TicketDoc,
   UserDoc,
 } from "@/lib/types";
+import { normalizePersonName } from "@/lib/display-case";
 import { formatProjectTitle } from "@/lib/project-title";
 
 /**
@@ -46,19 +47,38 @@ function makeConverter<T extends DocBase>(): FirestoreDataConverter<T> {
   };
 }
 
-export const userConverter = makeConverter<UserDoc>();
+const baseUserConverter = makeConverter<UserDoc>();
+export const userConverter: FirestoreDataConverter<UserDoc> = {
+  ...baseUserConverter,
+  fromFirestore(snapshot, options) {
+    const user = baseUserConverter.fromFirestore(snapshot, options);
+    return { ...user, displayName: normalizePersonName(user.displayName) };
+  },
+};
 const baseProjectConverter = makeConverter<ProjectDoc>();
 export const projectConverter: FirestoreDataConverter<ProjectDoc> = {
   ...baseProjectConverter,
   fromFirestore(snapshot, options) {
     const project = baseProjectConverter.fromFirestore(snapshot, options);
-    return { ...project, title: formatProjectTitle(project.title ?? "") };
+    return {
+      ...project, title: formatProjectTitle(project.title ?? ""),
+      studentName: normalizePersonName(project.studentName),
+      supervisorName: normalizePersonName(project.supervisorName),
+      ...(project.memberNames ? { memberNames: project.memberNames.map(normalizePersonName) } : {}),
+    };
   },
 };
 export const ticketConverter = makeConverter<TicketDoc>();
 export const submissionConverter = makeConverter<SubmissionDoc>();
 export const commentConverter = makeConverter<CommentDoc>();
-export const dashboardStatsConverter = makeConverter<DashboardStatsDoc>();
+const baseStatsConverter = makeConverter<DashboardStatsDoc>();
+export const dashboardStatsConverter: FirestoreDataConverter<DashboardStatsDoc> = {
+  ...baseStatsConverter,
+  fromFirestore(snapshot, options) {
+    const stats = baseStatsConverter.fromFirestore(snapshot, options);
+    return { ...stats, supervisorName: normalizePersonName(stats.supervisorName) };
+  },
+};
 
 /** Marker used by mutation helpers where a server-resolved time is required. */
 export const now = serverTimestamp;

@@ -5,6 +5,7 @@
  * name, hide a button) — it is NOT an access-control boundary. Real enforcement
  * is server-side in `requireRole()` and in `firestore.rules` / `storage.rules`.
  */
+import { normalizePersonName } from "@/lib/display-case";
 import {
   createContext,
   useCallback,
@@ -222,14 +223,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         : (input.email ?? "").trim(),
       input.password,
     );
-    await updateProfile(cred.user, { displayName: input.displayName.trim() });
+    await updateProfile(cred.user, { displayName: normalizePersonName(input.displayName) });
     const idToken = await cred.user.getIdToken();
     try {
       await api.provisionAccount({
         idToken,
         role: input.role,
         department: input.department,
-        displayName: input.displayName.trim(),
+        displayName: normalizePersonName(input.displayName),
         matricNumber: input.matricNumber,
       });
     } catch (error) {

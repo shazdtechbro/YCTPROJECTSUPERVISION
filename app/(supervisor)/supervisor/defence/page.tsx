@@ -24,7 +24,7 @@ export default function DefencePage() {
       <PageHeader title="Defence" />
       <OfficialDefence />
       <section aria-labelledby="defence-eligibility" className="space-y-3 rounded-lg border bg-card p-4 sm:p-5">
-        <h2 id="defence-eligibility" className="font-semibold">Project eligibility</h2>
+        <h2 id="defence-eligibility" className="font-semibold">Project Eligibility</h2>
         <QueryState phase={projects.phase} error={projects.error} onRetry={projects.retry} skeleton={<p>Loading projects…</p>} empty={<p>No projects assigned to you.</p>}>
           <ul className="divide-y">
             {visible.map(project => {

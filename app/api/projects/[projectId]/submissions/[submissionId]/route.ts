@@ -88,6 +88,9 @@ export async function PATCH(
     if (sub.kind === "proposal" && project.latestProposalSubmissionId && project.latestProposalSubmissionId !== params.submissionId) {
       return NextResponse.json({ error: "Review the latest proposal submission." }, { status: 409 });
     }
+    if (sub.kind === "final" && project.latestFinalSubmissionId && project.latestFinalSubmissionId !== params.submissionId) {
+      return NextResponse.json({ error: "Review the latest final submission." }, { status: 409 });
+    }
     const latest = (
       project as typeof project & {
         latestChapterSubmissionIds?: Record<string, string>;

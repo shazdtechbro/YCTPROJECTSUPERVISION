@@ -208,7 +208,7 @@ export function PdfReview({ projectId, submissionId, userId, fileName, version, 
           </div>
         </section>
         <aside className="min-w-0 space-y-4 rounded-lg border bg-card p-4" aria-label="PDF comments">
-          <h2 className="font-semibold">Comments on version {version}</h2>
+          <h2 className="font-semibold">Comments on Version {version}</h2>
           {commentsError && <p role="alert" className="text-sm">Comments could not load. Reload the page to try again.</p>}
           {mark && !drawing && (
             <form className="space-y-2 rounded-md border p-3" onSubmit={save}>

@@ -4,7 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { getSessionUser } from "@/lib/auth/session";
 import { bumpStats } from "@/lib/server/stats";
-import { applyMilestone, loadProjectAdmin } from "@/lib/server/project-writes";
+import { loadProjectAdmin } from "@/lib/server/project-writes";
 import { queueNotification } from "@/lib/server/notify";
 import { bumpDailyActivity } from "@/lib/server/activity";
 import { projectHref } from "@/lib/routes";
@@ -75,7 +75,7 @@ export async function POST(
     updatedAt: FieldValue.serverTimestamp(),
   });
 
-  batch.set(
+  batch.update(
     projectRef,
     {
       openTicketCount: FieldValue.increment(1),
@@ -83,15 +83,7 @@ export async function POST(
       lastActivityAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     },
-    { merge: true },
   );
-
-  const before = project.milestoneStatus;
-  const verdict = await applyMilestone(batch, projectRef, {
-    ...project,
-    ticketsLast30Days: (project.ticketsLast30Days ?? 0) + 1,
-    lastActivityAt: FieldValue.serverTimestamp() as never,
-  });
 
   bumpStats(batch, db, project.supervisorId, { openTickets: 1 });
 
@@ -110,28 +102,6 @@ export async function POST(
       actorName: user.name ?? "",
     },
   );
-
-  if (before !== verdict.status) {
-    const wasOverdue = before === "stalled" ? 1 : 0;
-    const isOverdue = verdict.status === "stalled" ? 1 : 0;
-    bumpStats(
-      batch,
-      db,
-      project.supervisorId,
-      { overdueCount: isOverdue - wasOverdue },
-      false,
-    );
-    batch.set(
-      db.doc(`dashboard_stats/${project.supervisorId}`),
-      {
-        byMilestoneStatus: {
-          [before]: FieldValue.increment(-1),
-          [verdict.status]: FieldValue.increment(1),
-        },
-      },
-      { merge: true },
-    );
-  }
 
   bumpDailyActivity(batch, db, project.department, "tickets");
 

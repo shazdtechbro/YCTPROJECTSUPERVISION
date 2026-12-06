@@ -64,5 +64,5 @@ export async function listDepartmentSupervisors(
     orderBy("displayName")
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => d.data());
+  return snap.docs.filter(d => d.get("deactivated") !== true).map((d) => d.data());
 }

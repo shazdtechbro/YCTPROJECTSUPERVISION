@@ -2,9 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 
 import { getAdminDb } from "@/lib/firebase-admin";
-import { defenceInstant, type DefenceSchedule } from "@/lib/defence-schedule";
 import { loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
+import { projectMilestoneVerdict } from "@/lib/milestone";
 import { recomputeSupervisorStats } from "@/lib/server/stats";
 import type { ProjectDoc } from "@/lib/types";
 
@@ -36,7 +35,7 @@ export async function GET(req: NextRequest) {
 
   let changed = 0;
   const supervisors = new Set<string>();
-  const schedules = new Map<string, DefenceSchedule | null>();
+  const schedules = new Map<string, Awaited<ReturnType<typeof loadDepartmentDefence>>>();
 
   for (const doc of projects.docs) {
     const p = doc.data() as ProjectDoc;
@@ -47,30 +46,25 @@ export async function GET(req: NextRequest) {
     ).data().count;
 
     if (!schedules.has(p.department)) schedules.set(p.department, await loadDepartmentDefence(p.department));
-    const schedule = schedules.get(p.department);
-    const verdict = computeMilestoneStatus({
-      ...projectMilestoneInputs(p),
-      defenseDate: p.defenseDate ?? null,
-      officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
-      projectStartedAt: p.createdAt instanceof Timestamp ? p.createdAt.toDate() : null,
-      chapterProgress: p.progressPct,
-      lastSubmissionDate:
-        p.lastSubmissionAt instanceof Timestamp ? p.lastSubmissionAt.toDate() : null,
-      lastActivityDate:
-        p.lastActivityAt instanceof Timestamp ? p.lastActivityAt.toDate() : null,
-      ticketsLast30Days,
-      finalApproved: Boolean(p.finalApproved),
-      now,
+    const schedule = schedules.get(p.department) ?? null;
+    const updated = await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(doc.ref);
+      if (!snapshot.exists) return false;
+      const current = snapshot.data() as ProjectDoc;
+      if ((current.status !== "active" && current.status !== "submitted") || current.department !== p.department) return false;
+      const verdict = projectMilestoneVerdict(current, schedule, now);
+      const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+      if (ticketsLast30Days !== current.ticketsLast30Days) patch.ticketsLast30Days = ticketsLast30Days;
+      if (verdict.status !== current.milestoneStatus || verdict.reason !== current.milestoneReason) {
+        patch.milestoneStatus = verdict.status;
+        patch.milestoneReason = verdict.reason;
+      }
+      if (Object.keys(patch).length === 1) return false;
+      tx.set(doc.ref, patch, { merge: true });
+      return "milestoneStatus" in patch;
     });
+    if (updated) changed += 1;
 
-    const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
-    if (ticketsLast30Days !== p.ticketsLast30Days) patch.ticketsLast30Days = ticketsLast30Days;
-    if (verdict.status !== p.milestoneStatus || verdict.reason !== p.milestoneReason) {
-      patch.milestoneStatus = verdict.status;
-      patch.milestoneReason = verdict.reason;
-      changed += 1;
-    }
-    if (Object.keys(patch).length > 1) await doc.ref.set(patch, { merge: true });
   }
 
   await Promise.all(

@@ -1,5 +1,6 @@
 "use client";
 
+import { headingCase } from "@/lib/display-case";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -81,7 +82,7 @@ DialogFooter.displayName = "DialogFooter";
 const DialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
@@ -89,7 +90,7 @@ const DialogTitle = React.forwardRef<
       className
     )}
     {...props}
-  />
+  >{typeof children === "string" ? headingCase(children) : children}</DialogPrimitive.Title>
 ));
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
 

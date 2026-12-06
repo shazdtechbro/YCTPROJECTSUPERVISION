@@ -61,9 +61,9 @@ export function stageExtensionStatus(project: ProjectDoc, stage = project.extens
     : null;
 }
 
-export function isDefenceEligible(project: Pick<ProjectDoc, "status" | "finalApproved" | "chapterStatuses" | "milestoneStatus" | "lateRegistrationStatus">) {
+export function isDefenceEligible(project: Pick<ProjectDoc, "status" | "finalApproved" | "chapterStatuses" | "lateRegistrationStatus">) {
   return project.status === "approved" && project.finalApproved === true &&
-    !lateRegistrationBlocksChapters(project.lateRegistrationStatus) && project.milestoneStatus === "on_track" && project.chapterStatuses?.length === 5 &&
+    !lateRegistrationBlocksChapters(project.lateRegistrationStatus) && project.chapterStatuses?.length === 5 &&
     project.chapterStatuses.every((status) => status === "approved");
 }
 

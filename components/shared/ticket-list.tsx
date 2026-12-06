@@ -49,7 +49,7 @@ export function TicketList({
           <NewTicketDialog projectId={projectId} />
         </div>
       )}
-      <h3 className="text-sm font-semibold">Project tasks</h3>
+      <h3 className="text-sm font-semibold">Project Tasks</h3>
       {phase === "loading" && <TimelineSkeleton rows={4} />}
       {phase === "error" && (
         <ErrorState description={error?.message} />

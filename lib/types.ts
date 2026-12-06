@@ -83,6 +83,7 @@ export interface ProjectDoc extends DocBase {
   chapterStatuses?: ChapterStatus[];
   proposalStatus?: ChapterStatus;
   latestProposalSubmissionId?: string;
+  latestFinalSubmissionId?: string;
   finalSubmissionStatus?: SubmissionStatus;
   stageDeadlines?: Partial<Record<import('./project-stages').ProjectStage, string | null>>;
   extensionStage?: import('./project-stages').ProjectStage | null;
@@ -114,6 +115,8 @@ export interface ProjectDoc extends DocBase {
   ticketsLast30Days: number;
   /** Most recent submission upload time. */
   lastSubmissionAt: Timestamp | null;
+  /** An upload was received after that submission’s own stage deadline. */
+  submittedAfterStageDeadline?: true;
   /** Whether a `final` submission has been approved. */
   finalApproved: boolean;
   lastActivityAt: Timestamp;
@@ -139,6 +142,8 @@ export interface SubmissionDoc extends DocBase {
   grade?: number | null;
   reviewFeedback?: string;
   revisionDueDate?: string | null;
+  deadlineAtSubmission?: string | null;
+  submittedAfterDeadline?: boolean;
   reviewedAt?: Timestamp;
   status: SubmissionStatus;
   version: number;

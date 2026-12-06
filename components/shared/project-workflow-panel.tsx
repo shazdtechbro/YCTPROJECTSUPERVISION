@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Circle, Clock3 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth/auth-context";
 import { api } from "@/lib/api";
 import { activeStageDeadline, isStageDeadlineInOrder, PROJECT_STAGES, stageDeadlineBounds, stageDeadlineIsUnlocked, stageExtensionStatus, stageLabel, stageNeedsSubmission, stageStatus, type ProjectStage } from "@/lib/project-stages";
-import { type ProjectDoc, type Role } from "@/lib/types";
+import { type ProjectDoc, type Role, type TopicStatus } from "@/lib/types";
 
 export function ProjectWorkflowPanel({
   project,
@@ -66,14 +66,25 @@ export function ProjectWorkflowPanel({
     }
   }
 
-  const topicStatus = project.topicStatus ?? "approved";
+  const persistedTopicStatus = project.topicStatus ?? "approved";
+  const [savedTopic, setSavedTopic] = useState<{ id: string; previous: TopicStatus; next: TopicStatus } | null>(null);
+  useEffect(() => { setSavedTopic(null); }, [persistedTopicStatus, project.id]);
+  const topicStatus = savedTopic?.id === project.id && savedTopic.previous === persistedTopicStatus
+    ? savedTopic.next : persistedTopicStatus;
+
+  function decideTopic(next: TopicStatus, success: string) {
+    void change(async () => {
+      await api.decideTopic(project.id, next, note);
+      setSavedTopic({ id: project.id, previous: persistedTopicStatus, next });
+    }, success);
+  }
   return (
     <div className="space-y-5">
       {saveError && <p role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{saveError}</p>}
       <section className="rounded-lg border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold">Project topic approval</h2>
+            <h2 className="font-semibold">Project Topic Approval</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               <span className={`chip ${topicStatus === "approved" ? "bg-brand-50 text-brand-700" : topicStatus === "declined" ? "bg-[#A62020] text-white" : "bg-sun-100 text-behind"}`}>
                 {topicStatus === "pending" ? "Waiting for supervisor approval" : topicStatus === "declined" ? "Needs a revised topic" : "Approved"}
@@ -93,45 +104,20 @@ export function ProjectWorkflowPanel({
             )}
           </div>
           {role === "supervisor" && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void change(
-                    () => api.decideTopic(project.id, "approved", note),
-                    "Topic approved",
-                  )
-                }
-              >
-                Approve topic
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  void change(
-                    () => api.decideTopic(project.id, "declined", note),
-                    "Topic declined",
-                  )
-                }
-              >
-                Decline
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  void change(
-                    () => api.decideTopic(project.id, "pending", note),
-                    "Topic marked pending",
-                  )
-                }
-              >
-                Mark pending
-              </Button>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Topic decision">
+              {([
+                { value: "approved", label: "Approve topic", success: "Topic approved", variant: "default" },
+                { value: "declined", label: "Decline", success: "Topic declined", variant: "destructive" },
+                { value: "pending", label: "Mark pending", success: "Topic marked pending", variant: "sun" },
+              ] as const).map(({ value, label, success, variant }) => (
+                <Button key={value} type="button" size="sm" className="!transition-none" disabled={busy}
+                  aria-pressed={topicStatus === value}
+                  variant={topicStatus === value ? variant : "outline"}
+                  onClick={() => decideTopic(value, success)}>
+                  {topicStatus === value && <CheckCircle2 aria-hidden />}
+                  {label}
+                </Button>
+              ))}
             </div>
           )}
         </div>
@@ -184,7 +170,7 @@ export function ProjectWorkflowPanel({
       <section className="rounded-lg border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-semibold">Proposal and chapter progress</h2>
+            <h2 className="font-semibold">Proposal and Chapter Progress</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Each approved chapter contributes 20% to project completion.
             </p>
@@ -237,7 +223,7 @@ export function ProjectWorkflowPanel({
           const date = editingDate ?? activeStageDeadline(project, editingStage);
           void change(() => api.setStageDeadline(project.id, editingStage, date || null), "Stage deadline saved");
         }}>
-          <h2 id="stage-deadline-heading" className="font-semibold">Stage deadline</h2>
+          <h2 id="stage-deadline-heading" className="font-semibold">Stage Deadline</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="min-w-0 space-y-1">
               <Label htmlFor="deadline-stage">Stage</Label>
@@ -259,7 +245,7 @@ export function ProjectWorkflowPanel({
       {role !== "hod" && !project.finalApproved && (editingStage || extensionStatus) && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
           <div>
-            <h2 className="font-semibold">{extensionStage ? `${stageLabel(extensionStage)} deadline extension` : "Deadline extension"}</h2>
+            <h2 className="font-semibold">{extensionStage ? `${stageLabel(extensionStage)} Deadline Extension` : "Deadline Extension"}</h2>
             {extensionStatus && (
               <p className="mt-1 text-sm text-muted-foreground">
                 {extensionStatus === "pending"
@@ -354,7 +340,7 @@ export function ProjectWorkflowPanel({
 
       {role === "student" && user?.uid === project.studentId && !project.finalApproved && project.status !== "archived" && (
         <section className="rounded-lg border bg-card p-4 sm:p-5">
-          <h2 className="font-semibold">Project partners</h2>
+          <h2 className="font-semibold">Project Partners</h2>
           <ul className="mt-2 space-y-2">
             {(project.memberIds ?? []).slice(1).map((id, index) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-sm">

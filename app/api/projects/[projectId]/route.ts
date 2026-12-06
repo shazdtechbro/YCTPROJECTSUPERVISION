@@ -10,10 +10,9 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { getSessionUser } from "@/lib/auth/session";
 import { canReadProject } from "@/lib/server/project-access";
 import { applyMilestone, loadProjectAdmin } from "@/lib/server/project-writes";
-import { defenceInstant } from "@/lib/defence-schedule";
-import { departmentDefenceRef, firstDefencePublication, isLateStudent, loadDepartmentDefence } from "@/lib/server/department-defence";
-import { computeMilestoneStatus, projectMilestoneInputs } from "@/lib/milestone";
-import { Timestamp } from "firebase-admin/firestore";
+import { departmentDefencePublication, departmentDefenceRef, firstDefencePublication, isLateStudent, loadDepartmentDefence } from "@/lib/server/department-defence";
+
+import { projectMilestoneVerdict } from "@/lib/milestone";
 
 export const runtime = "nodejs";
 
@@ -33,21 +32,7 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const schedule = await loadDepartmentDefence(p.department);
-  const verdict = computeMilestoneStatus({
-    ...projectMilestoneInputs(p),
-    defenseDate: p.defenseDate ?? null,
-    officialDefenceAt: schedule ? defenceInstant(schedule) : undefined,
-    projectStartedAt: p.createdAt instanceof Timestamp ? p.createdAt.toDate() : null,
-    chapterProgress: p.progressPct,
-    lastSubmissionDate:
-      p.lastSubmissionAt instanceof Timestamp
-        ? p.lastSubmissionAt.toDate()
-        : null,
-    lastActivityDate:
-      p.lastActivityAt instanceof Timestamp ? p.lastActivityAt.toDate() : null,
-    ticketsLast30Days: p.ticketsLast30Days ?? 0,
-    finalApproved: Boolean(p.finalApproved),
-  });
+  const verdict = projectMilestoneVerdict(p, schedule);
   return NextResponse.json(verdict);
 }
 
@@ -99,9 +84,9 @@ export async function PATCH(
       ? project.memberIds
       : [project.studentId];
     const batch = tx as unknown as WriteBatch;
-    async function refreshProgress(changes: Partial<typeof project>) {
+    async function refreshProgress(changes: Partial<typeof project>, options?: Parameters<typeof applyMilestone>[3]) {
       if (!project) return;
-      const verdict = await applyMilestone(batch, projectRef, { ...project, ...changes });
+      const verdict = await applyMilestone(batch, projectRef, { ...project, ...changes }, options);
       const before = project.milestoneStatus;
       if (project.supervisorId && before !== verdict.status) {
         batch.set(db.doc(`dashboard_stats/${project.supervisorId}`), {
@@ -176,13 +161,13 @@ export async function PATCH(
           { status: 400 },
         );
       }
+      const { schedule } = departmentDefencePublication(await tx.get(departmentDefenceRef(project.department)));
       batch.set(
         projectRef,
         {
           title: revisedTopic,
           topicStatus: "pending",
           topicDecisionNote: "",
-          milestoneReason: "Revised topic awaiting supervisor review.",
           updatedAt: FieldValue.serverTimestamp(),
           lastActivityAt: FieldValue.serverTimestamp(),
         },
@@ -210,6 +195,7 @@ export async function PATCH(
         note: revisedTopic,
         createdAt: FieldValue.serverTimestamp(),
       });
+      await refreshProgress({ topicStatus: "pending" }, { schedule });
       return NextResponse.json({ status: "ok", topicStatus: "pending" });
     }
 
@@ -283,7 +269,7 @@ export async function PATCH(
       const partner = await tx.get(partnerRef);
       const existing = memberIds.includes(partnerId);
       if (adding && existing) return NextResponse.json({ status: "ok" });
-      if (adding && (memberIds.length >= 5 || partner.get("role") !== "student" ||
+      if (adding && (memberIds.length >= 5 || partner.get("role") !== "student" || partner.get("deactivated") === true ||
           partner.get("department") !== project.department || partner.get("projectId"))) {
         return NextResponse.json({ error: "A project can have four unassigned student partners from your department." }, { status: 409 });
       }
@@ -512,7 +498,7 @@ export async function PATCH(
         return NextResponse.json({ error: "Enter a valid defence date." }, { status: 400 });
       }
       if (defenceDate !== null && !isDefenceEligible(project)) {
-        return NextResponse.json({ error: "Defence requires five approved chapters, final project approval and an On track status." }, { status: 409 });
+        return NextResponse.json({ error: "Defence requires five approved chapters and final project approval." }, { status: 409 });
       }
       patch.defenseDate = defenceDate;
       if (defenceDate !== (project.defenseDate ?? null)) {

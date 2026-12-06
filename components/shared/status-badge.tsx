@@ -39,8 +39,8 @@ const TONE_CLASS: Record<Tone, string> = {
 export function StatusBadge({ status, className }: { status: AnyStatus; dot?: boolean; className?: string }) {
   return (
     <span className={cn("chip", TONE_CLASS[TONE_OF[status]], className)}>
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
-      {LABEL[status]}
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+      <span className="whitespace-nowrap">{LABEL[status]}</span>
     </span>
   );
 }
