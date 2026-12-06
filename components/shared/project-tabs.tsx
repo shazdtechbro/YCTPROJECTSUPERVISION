@@ -200,8 +200,8 @@ function Inner({
               </TabsContent>
 
               <TabsContent value="submissions" className="mt-4">
-                {role === "supervisor" && params.get("submission") ? (
-                  <FocusedSubmission project={project.data} submissionId={params.get("submission")!} onChanged={() => setNonce(n => n + 1)} />
+                {role !== "student" && params.get("submission") ? (
+                  <FocusedSubmission role={role} project={project.data} submissionId={params.get("submission")!} onChanged={() => setNonce(n => n + 1)} />
                 ) : <SubmissionList
                   projectId={projectId}
                   projectTopic={project.data.title}
@@ -215,7 +215,7 @@ function Inner({
               </TabsContent>
 
               <TabsContent value="feedback" className="mt-4">
-                <FeedbackPanel projectId={projectId} />
+                <FeedbackPanel key={params.get("submission") ?? projectId} projectId={projectId} initialSubmission={params.get("submission") ?? undefined} />
               </TabsContent>
             </Tabs>
           </>

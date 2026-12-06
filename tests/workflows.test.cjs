@@ -1225,3 +1225,39 @@ test("student self-close refuses a shared project then closes a sole-owned proje
   assert.equal(db.data.get("removed_projects/p").reason, "student_account_closed");
   assert.equal(db.data.get("account_deletion_requests/lead").status, "pending");
 });
+
+test("pending review queues agree across roles and include topic and latest file reviews", async () => {
+  const queue = require("../app/api/work-queue/route.ts");
+  db.data.set("projects/p", { ...project, topicStatus: "pending" });
+  const put = (id, changes) => db.data.set("projects/" + id, { ...project, ...changes });
+  put("topic-two", { topicStatus: "pending" });
+  put("declined", { topicStatus: "declined" });
+  put("archived", { status: "archived", topicStatus: "pending" });
+  put("finished", { finalApproved: true, status: "approved", topicStatus: "pending" });
+  put("other-supervisor", { supervisorId: "other", topicStatus: "pending" });
+  put("other-department", { department: "Electrical Engineering", topicStatus: "pending" });
+  const submit = (projectId, id, kind, chapterNumber, version, status) =>
+    db.data.set(`projects/${projectId}/submissions/${id}`, { kind, chapterNumber, version, status, fileName: id + ".pdf" });
+  submit("p", "stale-proposal", "proposal", null, 1, "pending_review");
+  submit("p", "latest-proposal", "proposal", null, 2, "approved");
+  submit("p", "old-chapter", "chapter", 1, 1, "pending_review");
+  submit("p", "latest-chapter", "revision", 1, 2, "pending_review");
+  submit("archived", "not-visible", "proposal", null, 1, "pending_review");
+
+  user = supervisor();
+  const own = await (await queue.GET()).json();
+  assert.deepEqual(own.pending.map(row => [row.id, row.reviewKind, row.submissionId]), [
+    ["p", "topic", undefined], ["p", "submission", "latest-chapter"], ["topic-two", "topic", undefined],
+  ]);
+
+  user = { ...user, uid: "hod", role: "hod" };
+  const department = await (await queue.GET()).json();
+  assert.deepEqual(department.pending.filter(row => row.supervisorId === "sup"), own.pending);
+  assert.equal(department.pending.length, 4);
+  for (const [filter, status] of [["onTrack", "on_track"], ["behind", "behind"], ["overdue", "stalled"]]) {
+    assert.equal(department[filter].length, department.byMilestoneStatus[status]);
+  }
+
+  user = student();
+  assert.equal((await queue.GET()).status, 403);
+});

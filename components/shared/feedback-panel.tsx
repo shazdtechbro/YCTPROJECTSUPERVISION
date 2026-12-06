@@ -24,7 +24,7 @@ function submissionStage(submission: SubmissionDoc): FeedbackStage {
   return PROJECT_STAGES[submission.chapterNumber ?? -1] ?? "other";
 }
 
-export function FeedbackPanel({ projectId }: { projectId: string }) {
+export function FeedbackPanel({ projectId, initialSubmission }: { projectId: string; initialSubmission?: string }) {
   const subs = useAsyncData<SubmissionDoc[]>(async () => {
     const items: SubmissionDoc[] = [];
     let page = await getSubmissionsPage(projectId, { pageSize: 50 });
@@ -38,12 +38,13 @@ export function FeedbackPanel({ projectId }: { projectId: string }) {
   const stageId = useId();
   const versionId = useId();
   const [selectedStage, setSelectedStage] = useState<FeedbackStage | null>(null);
-  const [selectedVersion, setSelectedVersion] = useState("");
+  const [selectedVersion, setSelectedVersion] = useState(initialSubmission ?? "");
+  const requested = subs.data?.find(submission => submission.id === selectedVersion);
   const stages: FeedbackStage[] = [...PROJECT_STAGES, "final"];
   if (subs.data?.some((submission) => submissionStage(submission) === "other")) {
     stages.push("other");
   }
-  const stage = selectedStage ?? (subs.data?.[0] ? submissionStage(subs.data[0]) : "proposal");
+  const stage = selectedStage ?? (requested ? submissionStage(requested) : subs.data?.[0] ? submissionStage(subs.data[0]) : "proposal");
   const versions = (subs.data ?? []).filter((submission) => submissionStage(submission) === stage);
   const selected = versions.find((submission) => submission.id === selectedVersion) ?? versions[0];
 

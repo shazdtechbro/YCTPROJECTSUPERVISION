@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 
-import { BarChart3, FileText, MessageSquare, Ticket } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/app/stats";
+import { ActivityCards } from "./activity-cards";
 
 import { useAuth } from "@/lib/auth/auth-context";
 import {
@@ -32,14 +32,6 @@ export default function HodReports() {
   const milestone = work.data?.byMilestoneStatus ?? { on_track: 0, behind: 0, stalled: 0 };
   const mTotal =
     milestone.on_track + milestone.behind + milestone.stalled || 1;
-  const totalActivity = (activity.data ?? []).reduce(
-    (a, d) => ({
-      submissions: a.submissions + d.submissions,
-      comments: a.comments + d.comments,
-      tickets: a.tickets + d.tickets,
-    }),
-    { submissions: 0, comments: 0, tickets: 0 }
-  );
 
   return (
     <div className="space-y-5">
@@ -53,11 +45,7 @@ export default function HodReports() {
         <Button asChild variant="outline"><Link href="/hod/supervisors">View supervisor workload</Link></Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:gap-4">
-        <Link href="/hod/projects?tab=submissions" aria-label="Browse project submissions" className="rounded-xl focus-visible:ring-2"><StatCard dark label="Submissions · 60 days" value={totalActivity.submissions} icon={FileText} sub="Browse submissions" /></Link>
-        <Link href="/hod/projects?tab=feedback" aria-label="Open submission comments" className="rounded-xl focus-visible:ring-2"><StatCard label="Comments · 60 days" value={totalActivity.comments} icon={MessageSquare} sub="Open submission comments" /></Link>
-        <Link href="/hod/projects?tab=tickets" aria-label="Browse project tasks" className="rounded-xl focus-visible:ring-2"><StatCard label="Tasks · 60 days" value={totalActivity.tickets} icon={Ticket} sub="Browse tasks" /></Link>
-      </div>
+      <ActivityCards department={dept} />
 
       <Card>
         <CardHeader>
@@ -126,7 +114,7 @@ function Legend({
   health: "on_track" | "behind" | "stalled";
 }) {
   return (
-    <Link href={`/hod/projects?health=${health}`} className="rounded-lg p-2 hover:bg-cream-2 focus-visible:ring-2">
+    <Link href={`/hod/work?filter=${health === "on_track" ? "onTrack" : health === "stalled" ? "overdue" : "behind"}`} className="rounded-lg p-2 hover:bg-cream-2 focus-visible:ring-2">
       <p className="font-display text-2xl font-extrabold tnum" style={{ color: `hsl(var(--status-${tone}))` }}>
         {value}
       </p>

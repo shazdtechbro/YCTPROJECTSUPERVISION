@@ -81,7 +81,7 @@ export function ProjectWorkflowPanel({
   return (
     <div className="space-y-5">
       {saveError && <p role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{saveError}</p>}
-      <section className="rounded-lg border bg-card p-4 sm:p-5">
+      <section id="topic-review" className="scroll-mt-24 rounded-lg border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold">Project Topic Approval</h2>

@@ -17,15 +17,22 @@ export interface WorkProject {
   deadline: string | null;
   lateRegistrationStatus?: LateRegistrationStatus;
 }
+export type PendingReview = WorkProject & (
+  | { reviewKind: "topic"; submissionId?: never; fileName?: never }
+  | { reviewKind: "submission"; submissionId: string; fileName: string }
+);
+
 interface DashboardWork {
   byMilestoneStatus: Record<MilestoneStatus, number>;
+  onTrack: WorkProject[];
+  behind: WorkProject[];
   active: WorkProject[];
   overdue: WorkProject[];
   attention: WorkProject[];
   registrations: WorkProject[];
   reassignments: WorkProject[];
   accountDeletions: { id: string; requestedAt: number | null }[];
-  pending: (WorkProject & { submissionId: string; fileName: string })[];
+  pending: PendingReview[];
   unassigned: { id: string; name: string; matricNumber: string }[];
 }
 
@@ -48,12 +55,12 @@ export function useDashboardWork(uid: string) {
 }
 
 export function countSupervisorWork(data: DashboardWork | null | undefined) {
-  const counts = new Map<string, { active: number; overdue: number }>();
+  const counts = new Map<string, { active: number; overdue: number; pending: number }>();
   if (!data) return counts;
-  for (const status of ["active", "overdue"] as const) {
+  for (const status of ["active", "overdue", "pending"] as const) {
     for (const row of data[status]) {
       if (!row.supervisorId) continue;
-      const bucket = counts.get(row.supervisorId) ?? { active: 0, overdue: 0 };
+      const bucket = counts.get(row.supervisorId) ?? { active: 0, overdue: 0, pending: 0 };
       bucket[status]++;
       counts.set(row.supervisorId, bucket);
     }
