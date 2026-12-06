@@ -40,6 +40,7 @@ export default function SupervisorDrilldown({
     (page) => getDepartmentSupervisorProjectsPage(dept, sid, page),
     [dept, sid]
   );
+  const queueHref = (filter: string) => `/hod/work?filter=${filter}&supervisor=${encodeURIComponent(sid)}`;
   const counts = countSupervisorWork(work.data).get(sid);
 
   return (
@@ -67,9 +68,9 @@ export default function SupervisorDrilldown({
       >
         {stats.data && (
           <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-            <StatCard dark label="Active projects" value={work.data ? (counts?.active ?? 0) : "—"} icon={FolderKanban} />
-            <StatCard label="Overdue" value={work.data ? (counts?.overdue ?? 0) : "—"} icon={AlertTriangle} />
-            <StatCard label="Pending reviews" value={stats.data.pendingSubmissions} icon={FileClock} />
+            <StatCard dark label="Active projects" value={work.data ? (counts?.active ?? 0) : "—"} icon={FolderKanban} href={queueHref("active")} />
+            <StatCard label="Overdue" value={work.data ? (counts?.overdue ?? 0) : "—"} icon={AlertTriangle} overdue={Boolean(counts?.overdue)} href={queueHref("overdue")} />
+            <StatCard label="Pending reviews" value={work.data ? (counts?.pending ?? 0) : "—"} icon={FileClock} href={queueHref("pending")} />
             <StatCard label="Avg. response" value={stats.data.avgResponseHours == null ? "No replies yet" : `${stats.data.avgResponseHours}h`} icon={Clock} />
           </div>
         )}
