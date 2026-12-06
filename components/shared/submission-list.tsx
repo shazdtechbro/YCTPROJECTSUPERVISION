@@ -22,14 +22,14 @@ import { CommentThread } from "./comment-thread";
 import { ReviewFeedback } from "./review-feedback";
 import type { ProjectDoc, SubmissionDoc, SubmissionStatus } from "@/lib/types";
 
-export function FocusedSubmission({ project, submissionId, onChanged }: { project: ProjectDoc; submissionId: string; onChanged: () => void }) {
+export function FocusedSubmission({ project, submissionId, onChanged, role }: { role: "hod" | "supervisor"; project: ProjectDoc; submissionId: string; onChanged: () => void }) {
   const submission = useAsyncData(() => /^[\w-]{1,128}$/.test(submissionId) ? getSubmission(project.id, submissionId) : Promise.resolve(null), [project.id, submissionId]);
   return <div className="space-y-3">
-    <Link className="text-sm font-medium text-primary underline" href={`/supervisor/projects/${project.id}?tab=submissions`}>All submissions</Link>
+    <Link className="text-sm font-medium text-primary underline" href={`/${role}/projects/${project.id}?tab=submissions`}>All submissions</Link>
     <QueryState phase={submission.phase} error={submission.error} onRetry={submission.retry} skeleton={<p>Loading submission…</p>} empty={<p>This submission is unavailable.</p>}>
       {submission.data && <ul className="rounded-lg border bg-card">
         <SubmissionRow key={`${submission.data.id}-${submission.data.status}`} projectId={project.id} projectTopic={project.title}
-          submission={submission.data} versions={[submission.data]} canReview canUpload={false}
+          submission={submission.data} versions={[submission.data]} canReview={role === "supervisor"} canUpload={false}
           allChaptersApproved={project.chapterStatuses?.length === 5 && project.chapterStatuses.every(status => status === "approved")}
           onChanged={() => { submission.retry(); onChanged(); }} />
       </ul>}
