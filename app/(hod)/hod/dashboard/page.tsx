@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { countSupervisorWork, useDashboardWork } from "@/hooks/use-dashboard-work";
-import { AlertTriangle, BarChart3, Clock, FolderKanban, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Clock, FileClock, FolderKanban, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/auth-context";
 import { getDepartmentActivity, getDepartmentDashboardStats } from "@/lib/firestore";
@@ -53,10 +53,11 @@ export default function HodDashboard() {
         </nav>
       </section>
 
-      <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+      <Stagger className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-5">
           <StaggerItem><StatCard dark label="Supervisors" value={rollups.data ? list.length : "—"} icon={Users} href="/hod/supervisors" sub={work.data && list.length ? (idle ? `${idle} with no active projects` : "All have active projects") : undefined} /></StaggerItem>
           <StaggerItem><StatCard label="Active projects" value={work.data?.active.length ?? "—"} icon={FolderKanban} href="/hod/work?filter=active" sub="All supervisors in this department" /></StaggerItem>
           <StaggerItem><StatCard label="Overdue projects" value={work.data?.overdue.length ?? "—"} icon={AlertTriangle} overdue={Boolean(work.data?.overdue.length)} href="/hod/work?filter=overdue" /></StaggerItem>
+          <StaggerItem><StatCard label="Pending reviews" value={work.data?.pending.length ?? "—"} icon={FileClock} href="/hod/work?filter=pending" /></StaggerItem>
           <StaggerItem><StatCard label="Avg. response" value={avg == null ? "No replies yet" : `${avg}h`} icon={Clock} sub="Time to first reply" /></StaggerItem>
       </Stagger>
 
