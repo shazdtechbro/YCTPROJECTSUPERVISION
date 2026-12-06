@@ -86,13 +86,13 @@ async function openDashboardCard(page, actor, destination, useTouch) {
 }
 
 async function checkCards(page, actor, work, useTouch) {
-  const filters = actor === "supervisor" ? ["active", "pending", "overdue"] : ["active", "overdue"];
+  const filters = actor === "supervisor" ? ["active", "pending", "overdue"] : ["active", "pending", "overdue"];
   for (const filter of filters) {
     const count = await openDashboardCard(page, actor, `/${actor}/work?filter=${filter}`, useTouch);
     assert.equal(count, work[filter].length, `${actor} ${filter} card count`);
     const rows = page.locator("main ul > li").filter({ has: page.locator(`a[href^="/${actor}/projects/"]`) });
     if (count) await rows.first().waitFor();
-    assert.equal(await rows.count(), Math.min(count, 25));
+    assert.equal(await rows.count(), count);
   }
   if (actor === "hod") {
     const count = await openDashboardCard(page, actor, "/hod/supervisors", useTouch);
@@ -108,6 +108,90 @@ async function checkCards(page, actor, work, useTouch) {
     account('Assigned Supervisor', 'supervisor'), account('Receiving Supervisor', 'supervisor'),
     account('Department HOD', 'hod'), account('External HOD', 'hod', false, 'Electrical Engineering'),
   ].map(async promised => promised));
+  if (process.env.YCT_STATS_ONLY === "true") {
+    const [first, second, third, outsider] = await Promise.all([
+      account("Review Student A", "student", false, dept, 1),
+      account("Review Student B", "student", false, dept, 2),
+      account("Other Review Student", "student", false, dept, 3),
+      account("External Review Student", "student", false, "Electrical Engineering", 4),
+    ]);
+    const extSupervisor = await account("External Supervisor", "supervisor", false, "Electrical Engineering");
+    const [a, b, c, d] = await Promise.all([
+      create(first, sup, "Topic Waiting"), create(second, sup, "Upload Waiting"),
+      create(third, other, "Other Supervisor Topic"), create(outsider, extSupervisor, "External Topic"),
+    ]);
+    await patch(sup, project(b), { topicStatus: "approved" });
+    const file = await post(second, project(b) + "/submissions", upload(b, "proposal", undefined, "pending-review.pdf"));
+    const late = new Date(Date.now() - 2 * 86_400_000);
+    await record(b).update({ stageDeadlines: { proposal: late.toISOString().slice(0, 10) } });
+    await db.doc(`projects/${b}/submissions/${file.submissionId}/comments/example`).set({ body: "Example comment", authorName: "Test Supervisor", createdAt: Timestamp.now() });
+    await db.doc(`projects/${b}/tickets/example`).set({ title: "Example task", status: "open", authorName: "Test Supervisor", createdAt: Timestamp.now() });
+
+    const own = await get(sup, "/api/work-queue");
+    const all = await get(hod, "/api/work-queue");
+    assert.deepEqual(all.pending.filter(row => row.supervisorId === sup.uid), own.pending);
+    assert.deepEqual(own.pending.map(row => row.reviewKind).sort(), ["submission", "topic"]);
+    assert.ok(all.pending.some(row => row.id === c));
+    assert.ok(!all.pending.some(row => row.id === d));
+    assert.equal((await get(hod, "/api/reports/activity")).submissions.length, 1);
+    await get(sup, "/api/reports/activity", 403);
+    const launch = () => chromium.launch(process.env.YCT_CHROMIUM_PATH ? { executablePath: process.env.YCT_CHROMIUM_PATH, args: ["--no-sandbox", "--no-zygote", "--single-process", "--disable-gpu"] } : { channel: "chrome" });
+    let browser = await launch();
+    try {
+      const page = await browser.newPage({ baseURL: host, viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(30000);
+      await browserLogin(page, sup);
+      await checkCards(page, "supervisor", own, false);
+      await page.goto("/supervisor/work?filter=pending");
+      await page.getByText("Topic pending", { exact: true }).first().waitFor();
+      assert.equal(await page.locator('a[href$="#topic-review"]').count(), 1);
+      assert.equal(await page.locator(`a[href$="submission=${file.submissionId}"]`).count(), 1);
+      await page.locator('a[href$="#topic-review"]').click();
+      await page.getByRole("heading", { name: "Project Topic Approval" }).waitFor();
+
+      await browser.close();
+      browser = await launch();
+      const mobile = await browser.newPage({ baseURL: host, viewport: { width: 390, height: 844 }, reducedMotion: "reduce", isMobile: true, hasTouch: true });
+      mobile.setDefaultTimeout(30000);
+      await browserLogin(mobile, hod);
+      await checkCards(mobile, "hod", all, true);
+      for (const filter of ["active", "overdue", "pending"]) {
+        const destination = `/hod/work?filter=${filter}&supervisor=${sup.uid}`;
+        await mobile.goto(`/hod/supervisors/${sup.uid}`);
+        const link = mobile.locator(`a[href="${destination}"]`);
+        const value = link.locator(".font-display").filter({ hasText: /^\d+$/ });
+        await value.waitFor();
+        const count = Number(await value.innerText());
+        assert.equal(count, own[filter].length);
+        await link.tap();
+        await mobile.getByText(new RegExp(`^${count} records? assigned to this supervisor$`)).waitFor();
+        assert.equal(await mobile.locator("[data-work-row]").count(), count);
+      }
+      await mobile.screenshot({ path: path.join(output, "pending-reviews-mobile.png"), fullPage: true });
+      await mobile.locator(`a[href$="submission=${file.submissionId}"]`).tap();
+      await mobile.getByText("pending-review.pdf", { exact: true }).first().waitFor();
+      await mobile.goto("/hod/reports");
+      for (const [kind, label] of [["submissions", "submissions"], ["comments", "comments"], ["tasks", "tasks"]]) {
+        await mobile.getByRole("button", { name: `View ${label}: 1 in the last 60 days` }).tap();
+        assert.equal(await mobile.locator("#report-activity-details li").count(), 1, kind);
+      }
+      const statuses = [["onTrack", "on_track"], ["behind", "behind"], ["overdue", "stalled"]];
+      for (const [filter, status] of statuses) {
+        await mobile.goto("/hod/reports");
+        const href = `/hod/work?filter=${filter}`;
+        const legend = mobile.locator(`a[href="${href}"]`);
+        const count = await legend.locator(".font-display").innerText();
+        assert.equal(Number(count), all.byMilestoneStatus[status]);
+        await legend.tap();
+        await mobile.getByText(new RegExp(`^${count} records? across the department$`)).waitFor();
+        assert.equal(await mobile.locator("[data-work-row]").count(), Number(count));
+      }
+    } finally {
+      await browser.close();
+    }
+    log("6–7", "review parity and numeric drill-downs", "desktop Supervisor Workspace, mobile HOD Home, supervisor detail, Reports: count and listed rows match");
+    return;
+  }
   const schedulePath = `department_defence/${encodeURIComponent(dept)}`;
   if (process.env.YCT_RELEASE_LEGACY_ONLY === "true") {
     const schedule = db.doc(schedulePath);
@@ -202,13 +286,14 @@ async function checkCards(page, actor, work, useTouch) {
   const latePending = await post(late, project(lateId) + '/submissions', upload(lateId, 'chapter', 1, 'pending-review.pdf'));
   const queue = await get(sup, '/api/work-queue');
   assert.equal(queue.active.length, 5);
-  assert.equal(queue.pending.length, 1);
-  assert.equal(queue.pending[0].submissionId, latePending.submissionId);
+  assert.deepEqual(queue.pending.filter(row => row.reviewKind === 'submission').map(row => row.submissionId), [latePending.submissionId]);
+  assert.ok(queue.pending.some(row => row.reviewKind === 'topic' && row.id === rejectedId));
+  assert.deepEqual((await get(hod, '/api/work-queue')).pending.filter(row => row.supervisorId === sup.uid), queue.pending);
   assert.equal((await get(other, '/api/work-queue')).pending.length, 0);
   assert.ok(!(await get(external, '/api/work-queue')).active.some(row => row.id === earlyId));
   const notice = (await db.collection(`users/${sup.uid}/notifications`).get()).docs.find(n => n.get('href')?.includes(latePending.submissionId));
   await notice.ref.update({ read: true });
-  assert.equal((await get(sup, '/api/work-queue')).pending.length, 1);
+  assert.equal((await get(sup, '/api/work-queue')).pending.length, queue.pending.length);
   log('R05/R06/R11', 'scoped dashboard records', `active=${queue.active.length}, exact pending=${queue.pending.length}, foreign scope excluded; reading notification left pending work`);
 
   const reminder = { supervisorId: sup.uid, requestId: 'unattended-project-test', note: 'Please check the latest test submission.' };
@@ -313,7 +398,7 @@ async function checkCards(page, actor, work, useTouch) {
   await patch(sup, project(earlyId), { extensionStatus: 'approved', extensionStage: 'chapter2' });
   assert.deepEqual((await data(earlyId)).stageDeadlines, { chapter1: date(3), chapter2: date(5) });
   await patch(sup, project(lateId) + '/submissions/' + latePending.submissionId, { status: 'changes_requested' });
-  assert.equal((await get(sup, '/api/work-queue')).pending.length, 0);
+  assert.equal((await get(sup, '/api/work-queue')).pending.filter(row => row.reviewKind === 'submission').length, 0);
   log('R04/R11', 'isolated effects', 'only Chapter Two date moved; completing the review removed the pending item');
 
   await post(other, project(earlyId) + '/reassignment', {}, 403);
