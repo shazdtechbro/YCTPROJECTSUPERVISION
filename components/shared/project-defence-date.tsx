@@ -49,7 +49,7 @@ export function ProjectDefenceDate({ project, canEdit = false, onSaved }: {
       <CardHeader><CardTitle>Defence Eligibility</CardTitle></CardHeader>
       <CardContent className="min-w-0 space-y-3 text-sm">
         <p className={eligible ? "font-semibold text-primary" : "font-semibold"}>{eligible ? "Eligible for defence" : "Not yet eligible for defence"}</p>
-        {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Defence requires five approved chapters and final project approval. If you registered late, the department must also clear your registration.</p>}
+        {!eligible && project.status !== "archived" && <p className="text-muted-foreground">Defence requires five approved chapters and final project approval. If you registered late, your assigned supervisor must also approve your registration.</p>}
         {eligible && current && <p><time dateTime={current}>{format.format(new Date(`${current}T00:00:00+01:00`))}</time></p>}
         {eligible && !current && !canEdit && <p>No project defence date set.</p>}
         {canEdit && eligible && (

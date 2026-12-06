@@ -18,3 +18,11 @@ test("heading case preserves acronyms and capitalises a new clause", () => {
   assert.equal(headingCase("Chapter Two: Literature Review deadline extension"), "Chapter Two: Literature Review Deadline Extension");
   assert.equal(headingCase("Review PDF and reminders"), "Review PDF and Reminders");
 });
+
+test("heading case keeps common contractions and possessives intact", () => {
+  assert.equal(headingCase("couldn't load the project's data"), "Couldn't Load the Project's Data");
+  assert.equal(headingCase("Couldn'T Load the Student’S Record"), "Couldn't Load the Student’s Record");
+  assert.equal(headingCase("we’re ready: don’t change the HOD’s access"), "We’re Ready: Don’t Change the HOD’s Access");
+  assert.equal(headingCase("they’ve said it’s ready, but we’ll check"), "They’ve Said It’s Ready, but We’ll Check");
+  assert.equal(headingCase("O’Neill’s PDF isn’t available"), "O’Neill’s PDF Isn’t Available");
+});

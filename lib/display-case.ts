@@ -6,15 +6,19 @@ export function normalizePersonName(value?: string | null): string {
 
 const MINOR = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "per", "the", "to", "via", "vs", "with"]);
 
-/** Title case for UI headings, preserving existing mixed case and acronyms. */
+const HEADING_WORD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu;
+const CONTRACTION = /(['’])(s|t|m|d|re|ve|ll)(?=['’]|$)/giu;
+
+/** Title case for UI headings, preserving acronyms and apostrophes inside words. */
 export function headingCase(value: string): string {
-  const words = [...value.matchAll(/[\p{L}\p{M}]+/gu)];
+  const wordCount = [...value.matchAll(HEADING_WORD)].length;
   let wordIndex = 0;
-  return value.replace(/[\p{L}\p{M}]+/gu, (word, index: number) => {
-    const edge = wordIndex === 0 || wordIndex === words.length - 1 || /[:.!?·]\s*$/.test(value.slice(0, index));
+  return value.replace(HEADING_WORD, (word, index: number) => {
+    const edge = wordIndex === 0 || wordIndex === wordCount - 1 || /[:.!?·]\s*$/.test(value.slice(0, index));
     wordIndex++;
     const lower = word.toLocaleLowerCase("en-NG");
     if (!edge && MINOR.has(lower) && word !== word.toLocaleUpperCase("en-NG")) return lower;
-    return word[0].toLocaleUpperCase("en-NG") + word.slice(1);
+    const capitalized = word[0].toLocaleUpperCase("en-NG") + word.slice(1);
+    return capitalized.replace(CONTRACTION, (_, apostrophe: string, ending: string) => apostrophe + ending.toLocaleLowerCase("en-NG"));
   });
 }
