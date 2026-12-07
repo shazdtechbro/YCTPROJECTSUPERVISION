@@ -75,6 +75,10 @@ export async function PATCH(
       );
     }
 
+    if (project.status === "archived") {
+      return NextResponse.json({ error: "Restore the project before updating submissions." }, { status: 409 });
+    }
+
     const subRef = db.doc(
       `projects/${params.projectId}/submissions/${params.submissionId}`,
     );

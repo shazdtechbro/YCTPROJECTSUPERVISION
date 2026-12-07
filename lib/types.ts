@@ -95,6 +95,7 @@ export interface ProjectDoc extends DocBase {
   abstract: string;
   department: string;
   status: ProjectStatus;
+  archivedFromStatus?: Exclude<ProjectStatus, "archived"> | null;
   milestoneStatus: MilestoneStatus;
   /** Human-readable reason for the current milestoneStatus (from lib/milestone). */
   milestoneReason: string;

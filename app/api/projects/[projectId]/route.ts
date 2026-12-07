@@ -112,6 +112,41 @@ export async function PATCH(
       }
     };
 
+    if ("status" in body) {
+      if (!isSupervisor || project.department !== user.department) return NextResponse.json({ error: "Only the assigned supervisor can archive or restore this project." }, { status: 403 });
+      if (Object.keys(body).length !== 1 || (body.status !== "archived" && body.status !== "active")) {
+        return NextResponse.json({ error: "Choose Archive or Restore. Final approval is handled in the review workspace." }, { status: 400 });
+      }
+      const archive = body.status === "archived";
+      if ((project.status === "archived") === archive) {
+        return NextResponse.json({ status: "ok", projectStatus: project.status });
+      }
+      const prior = project.archivedFromStatus;
+      const restored = project.finalApproved ? "approved" : prior === "submitted" || prior === "approved" ? prior : "active";
+      const next = archive ? "archived" : restored;
+      const sign = archive ? -1 : 1;
+      const wasOrWillBeActive = archive ? project.status === "active" : next === "active";
+      batch.set(projectRef, {
+        status: next, archivedFromStatus: archive ? project.status : null,
+        updatedAt: FieldValue.serverTimestamp(), lastActivityAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      batch.set(db.doc(`dashboard_stats/${user.uid}`), {
+        activeProjects: FieldValue.increment(wasOrWillBeActive ? sign : 0),
+        overdueCount: FieldValue.increment(project.milestoneStatus === "stalled" ? sign : 0),
+        byMilestoneStatus: { [project.milestoneStatus]: FieldValue.increment(sign) },
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      batch.create(projectRef.collection("activity").doc(), {
+        kind: "project", title: archive ? "Project archived" : "Project restored",
+        actorId: user.uid, actorName: user.name ?? "Supervisor", createdAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ status: "ok", projectStatus: next });
+    }
+
+    if (project.status === "archived") {
+      return NextResponse.json({ error: "Restore the project before making changes." }, { status: 409 });
+    }
+
     if ("lateRegistrationDecision" in body) {
       if (!isSupervisor) return NextResponse.json({ error: "Only the assigned supervisor can review this registration." }, { status: 403 });
       const decision = body.lateRegistrationDecision;
@@ -247,7 +282,7 @@ export async function PATCH(
       if (!isStudent || user.uid !== project.studentId) {
         return NextResponse.json({ error: "Only the project lead can manage partners." }, { status: 403 });
       }
-      if (project.finalApproved || project.status === "archived") {
+      if (project.finalApproved) {
         return NextResponse.json({ error: "This project is closed to membership changes." }, { status: 409 });
       }
       const operation = body.partners as { addPartner?: unknown; removePartner?: unknown } | null;
@@ -493,7 +528,6 @@ export async function PATCH(
     const defenceDate = "defenseDate" in body ? body.defenseDate : project.defenseDate ?? null;
     if ("defenseDate" in body) {
       if (!isSupervisor) return NextResponse.json({ error: "Only the assigned supervisor can set the project defence date." }, { status: 403 });
-      if (project.status === "archived") return NextResponse.json({ error: "Archived projects cannot be scheduled." }, { status: 409 });
       if (defenceDate !== null && !isCalendarDate(defenceDate)) {
         return NextResponse.json({ error: "Enter a valid defence date." }, { status: 400 });
       }
@@ -518,17 +552,6 @@ export async function PATCH(
       }
       if ("nextDeadline" in body)
         patch.nextDeadline = (body.nextDeadline as string) || null;
-      if ("status" in body) {
-        if (!["active", "archived"].includes(String(body.status)))
-          return NextResponse.json(
-            {
-              error:
-                "Final approval must be granted through the submission review workspace.",
-            },
-            { status: 400 },
-          );
-        patch.status = body.status;
-      }
     }
     if (isStudent) {
       if (typeof body.abstract === "string" && body.abstract.trim()) {

@@ -1297,3 +1297,42 @@ test("pending review queues agree across roles and include topic and latest file
   user = student();
   assert.equal((await queue.GET()).status, 403);
 });
+
+
+test("supervisor dashboard queue keeps risks and actionable work separate", () => {
+  const { supervisorQueueSection } = require("../lib/supervisor-queue.ts");
+  const normal = { status: "active", milestoneStatus: "on_track", openTicketCount: 0 };
+  assert.equal(supervisorQueueSection(normal, false), null);
+  assert.equal(supervisorQueueSection(normal, true), "tickets");
+  assert.equal(supervisorQueueSection({ ...normal, topicStatus: "pending" }, false), "tickets");
+  assert.equal(supervisorQueueSection({ ...normal, openTicketCount: 2 }, false), "tickets");
+  assert.equal(supervisorQueueSection({ ...normal, milestoneStatus: "stalled", openTicketCount: 2 }, true), "attention");
+  assert.equal(supervisorQueueSection({ ...normal, milestoneStatus: "behind" }, true), "attention");
+  assert.equal(supervisorQueueSection({ ...normal, lateRegistrationStatus: "pending" }, true), "attention");
+  assert.equal(supervisorQueueSection({ ...normal, status: "archived", milestoneStatus: "stalled" }, true), null);
+});
+
+test("assigned supervisor can archive and restore a project without changing its records", async () => {
+  const file = "projects/p/submissions/s";
+  db.data.set(file, { fileName: "kept.pdf" });
+  db.data.set("projects/p", { ...db.data.get("projects/p"), status: "submitted", milestoneStatus: "stalled" });
+  const change = status => routes.patch.PATCH(req({ status }), params);
+  user = student();
+  assert.equal((await change("archived")).status, 403);
+  user = { ...supervisor(), department: "Other department" };
+  assert.equal((await change("archived")).status, 403);
+  user = supervisor();
+  assert.equal((await routes.patch.PATCH(req({ status: "archived", defenseDate: "2027-01-01" }), params)).status, 400);
+  assert.equal((await change("archived")).status, 200);
+  assert.equal((await change("archived")).status, 200);
+  assert.equal(db.data.get("projects/p").status, "archived");
+  assert.equal(db.data.get("projects/p").archivedFromStatus, "submitted");
+  assert.equal(db.data.get(file).fileName, "kept.pdf");
+  assert.equal((await routes.patch.PATCH(req({ nextDeadline: "2027-01-01" }), params)).status, 409);
+  assert.equal((await change("active")).status, 200);
+  assert.equal(db.data.get("projects/p").status, "submitted");
+  assert.equal(db.data.get("projects/p").archivedFromStatus, null);
+  const titles = [...db.data.values()].map(row => row.title);
+  assert.equal(titles.filter(title => title === "Project archived").length, 1);
+  assert.equal(titles.filter(title => title === "Project restored").length, 1);
+});

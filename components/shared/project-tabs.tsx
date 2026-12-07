@@ -19,6 +19,7 @@ import { lateRegistrationBlocksChapters } from "@/lib/late-registration";
 import { ProjectDefenceDate } from "./project-defence-date";
 import { ProjectWorkflowPanel } from "./project-workflow-panel";
 import { ProjectReminder } from "./project-reminder";
+import { ArchiveProjectAction } from "./archive-project";
 import { RemoveProjectAction } from "./remove-project";
 import { Reassignment } from "./reassignment";
 import {
@@ -120,7 +121,7 @@ function Inner({
               title={
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 break-words">{project.data.title}</span>
-                  <StatusBadge status={project.data.milestoneStatus} />
+                  {project.data.status === "archived" ? <span className="rounded-full bg-secondary px-3 py-1 text-sm">Archived</span> : <StatusBadge status={project.data.milestoneStatus} />}
                   <TopicStatusBadge status={project.data.topicStatus} />
                   <LateRegistrationFlag status={project.data.lateRegistrationStatus} />
                 </span>
@@ -190,8 +191,9 @@ function Inner({
                 {role === "hod" && <ProjectReminder key={projectId} projectId={projectId} supervisorId={project.data.supervisorId} supervisorName={project.data.supervisorName} />}
                 {role === "hod" && <Reassignment key={projectId} project={project.data} role="hod" onChanged={() => setNonce(n => n + 1)} />}
                 <ProjectWorkflowPanel project={project.data} role={role} onChanged={() => setNonce((n) => n + 1)} />
+                {role === "supervisor" && <ArchiveProjectAction key={projectId} project={project.data} onChanged={() => setNonce(n => n + 1)} />}
                 {role === "hod" && <RemoveProjectAction projectId={projectId} />}
-                <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor"} onSaved={() => setNonce((n) => n + 1)} />
+                <ProjectDefenceDate key={project.data.id} project={project.data} canEdit={role === "supervisor" && project.data.status !== "archived"} onSaved={() => setNonce((n) => n + 1)} />
                 </div>
               </TabsContent>
 
@@ -206,11 +208,11 @@ function Inner({
                   projectId={projectId}
                   projectTopic={project.data.title}
                   allChaptersApproved={project.data.chapterStatuses?.length === 5 && project.data.chapterStatuses.every(s => s === "approved")}
-                  canUpload={role === "student" && !project.data.finalApproved}
+                  canUpload={role === "student" && !project.data.finalApproved && project.data.status !== "archived"}
                   chapterWorkAllowed={(project.data.topicStatus ?? "approved") === "approved" && !lateRegistrationBlocksChapters(project.data.lateRegistrationStatus)}
                   chapterLockReason={lateRegistrationBlocksChapters(project.data.lateRegistrationStatus) ? "Chapter uploads require supervisor approval of your late registration." : undefined}
                   onProjectChanged={() => setNonce(n => n + 1)}
-                  canReview={role === "supervisor"}
+                  canReview={role === "supervisor" && project.data.status !== "archived"}
                 />}
               </TabsContent>
 

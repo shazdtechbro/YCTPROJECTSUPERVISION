@@ -33,6 +33,12 @@ interface DashboardWork {
   reassignments: WorkProject[];
   accountDeletions: { id: string; requestedAt: number | null }[];
   pending: PendingReview[];
+  queueProjects: (WorkProject & {
+    section: "attention" | "tickets";
+    progressPct: number;
+    openTicketCount: number;
+    activityAt: number | null;
+  })[];
   unassigned: { id: string; name: string; matricNumber: string }[];
 }
 

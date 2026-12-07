@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { projectWithCurrentHealth } from "@/lib/milestone";
 import { loadDepartmentDefence } from "@/lib/server/department-defence";
 import { currentStage } from "@/lib/project-stages";
+import { supervisorQueueSection } from "@/lib/supervisor-queue";
 import { formatProjectTitle } from "@/lib/project-title";
 import type { MilestoneStatus, ProjectDoc, SubmissionDoc } from "@/lib/types";
 
@@ -45,6 +46,7 @@ export async function GET() {
         : files;
     }),
   )).flat();
+  const pendingProjectIds = new Set(pending.map(item => item.id));
   const unassigned = user.role === "hod" ? (await db.collection("users").where("department", "==", user.department).get()).docs
     .filter(student => student.get("role") === "student" && student.get("lateRegistration") === true && !student.get("projectId"))
     .map(student => ({ id: student.id, name: normalizePersonName(student.get("displayName") as string), matricNumber: student.get("matricNumber") as string })) : [];
@@ -62,6 +64,13 @@ export async function GET() {
     attention: projects.filter(project => project.milestoneStatus === "behind" || project.milestoneStatus === "stalled" || project.lateRegistrationStatus === "pending").map(row),
     registrations: projects.filter(project => project.lateRegistrationStatus === "pending" && !project.finalApproved).map(row),
     reassignments: user.role === "hod" ? projects.filter(project => project.reassignmentRequestedBy).map(row) : [],
+    queueProjects: user.role === "supervisor" ? projects.flatMap(project => {
+      const section = supervisorQueueSection(project, pendingProjectIds.has(project.id));
+      return section ? [{
+        ...row(project), section, progressPct: project.progressPct, openTicketCount: project.openTicketCount,
+        activityAt: project.lastActivityAt?.toMillis?.() ?? null,
+      }] : [];
+    }) : [],
     pending, unassigned, accountDeletions,
   }, { headers: { "Cache-Control": "no-store" } });
 }

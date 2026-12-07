@@ -8,7 +8,7 @@ import Link from "next/link";
 import { AlertTriangle, Clock, FileClock, FolderKanban, Ticket, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/auth-context";
-import { getDashboardStats, getSupervisorProjectsPage } from "@/lib/firestore";
+import { getDashboardStats } from "@/lib/firestore";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -21,7 +21,7 @@ import { Initials, ProgressBar, SectionCard, StatCard, toneOf } from "@/componen
 import { Reveal, Stagger, StaggerItem } from "@/components/app/motion";
 import { EmptyAllCaughtUp } from "@/components/illustrations";
 import { formatRelativeTime } from "@/lib/format";
-import type { DashboardStatsDoc, ProjectDoc } from "@/lib/types";
+import type { DashboardStatsDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export default function SupervisorDashboard() {
@@ -51,7 +51,7 @@ export default function SupervisorDashboard() {
 
       {Boolean(work.data?.registrations.length) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/supervisor/work?filter=registrations">Late registration approvals ({work.data?.registrations.length})</Link>}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_360px]">
-        <Queue uid={uid} />
+        <Queue work={work} />
         {work.data && <HealthDonut stats={work.data} />}
       </div>
     </div>
@@ -72,15 +72,13 @@ function Stats({ stats, work }: { stats: DashboardStatsDoc; work: ReturnType<typ
 const SEGMENTS = [
   { key: "attention", label: "Needs attention" },
   { key: "tickets", label: "Open tasks" },
-  { key: "recent", label: "Recent" },
 ] as const;
 
-function Queue({ uid }: { uid: string }) {
+function Queue({ work }: { work: ReturnType<typeof useDashboardWork> }) {
   const [seg, setSeg] = useState<(typeof SEGMENTS)[number]["key"]>("attention");
-  const data = useAsyncData<ProjectDoc[]>(async () => (await getSupervisorProjectsPage(uid, "active", { pageSize: 40 })).items, [uid]);
-  const items = (data.data ?? [])
-    .filter((p) => (seg === "attention" ? (p.milestoneStatus === "behind" || p.milestoneStatus === "stalled" || p.topicStatus === "pending" || p.lateRegistrationStatus === "pending") : seg === "tickets" ? p.openTicketCount > 0 : true))
-    .sort((a, b) => (b.lastActivityAt?.toMillis?.() ?? 0) - (a.lastActivityAt?.toMillis?.() ?? 0))
+  const items = (work.data?.queueProjects ?? [])
+    .filter((p) => p.section === seg)
+    .sort((a, b) => (b.activityAt ?? 0) - (a.activityAt ?? 0))
     .slice(0, 8);
 
   return (
@@ -95,20 +93,20 @@ function Queue({ uid }: { uid: string }) {
           ))}
         </div>
         <QueryState
-          phase={data.phase === "ready" && items.length === 0 ? "empty" : data.phase}
-          error={data.error}
-          onRetry={data.retry}
+          phase={work.phase === "ready" && items.length === 0 ? "empty" : work.phase}
+          error={work.error}
+          onRetry={work.retry}
           skeleton={<ListSkeleton rows={4} />}
-          empty={<EmptyState className="min-h-[200px] border-0 bg-transparent" art={<EmptyAllCaughtUp />} title="All caught up" description="Choose another filter to see more projects, or open Projects to review all your assigned students." />}
+          empty={<EmptyState className="min-h-[200px] border-0 bg-transparent" art={<EmptyAllCaughtUp />} title={seg === "attention" ? "Nothing needs attention" : "No open tasks here"} description={seg === "attention" ? "Behind and overdue projects, and those with a registration blocker, appear here." : "Projects needing attention are listed separately. See Pending reviews for the complete review list."} />}
         >
           <ul className="-mx-2 divide-y divide-line">
             {items.map((p) => (
               <li key={p.id}>
                 <Link href={`/supervisor/projects/${p.id}`} className="flex items-center gap-3 rounded-xl px-2 py-3.5 hover:bg-cream/70">
-                  <Initials name={p.studentName} />
+                  <Initials name={p.student} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{p.title}</p>
-                    <p className="truncate text-xs text-ink-3">{p.studentName} · {p.milestoneReason} · {formatRelativeTime(p.lastActivityAt)}</p>
+                    <p className="truncate text-xs text-ink-3">{p.student} · {p.milestoneReason} · {formatRelativeTime(p.activityAt == null ? null : new Date(p.activityAt))}</p>
                     <div className="mt-2 md:hidden"><ProgressBar value={p.progressPct} tone={toneOf(p.milestoneStatus)} /></div>
                   </div>
                   <StatusBadge status={p.milestoneStatus} />

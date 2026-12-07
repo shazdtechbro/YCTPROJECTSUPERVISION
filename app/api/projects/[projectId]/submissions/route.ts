@@ -80,6 +80,10 @@ export async function POST(
       );
     }
 
+    if (project.status === "archived") {
+      return NextResponse.json({ error: "Restore the project before updating submissions." }, { status: 409 });
+    }
+
     const title = project.title;
     const { kind, storagePath, fileName, fileSize, chapterNumber } =
       body;
