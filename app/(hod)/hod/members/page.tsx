@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useAsyncData } from "@/hooks/use-async-data";
 import { normalizePersonName } from "@/lib/display-case";
 
-type Member = { id: string; role: "student" | "supervisor"; name: string; matricNumber: string };
+type Member = { id: string; role: "student" | "supervisor"; name: string; matricNumber: string; removalRequested: boolean };
 
 export default function DepartmentMembers() {
   const [selected, choose] = useState<Member | null>(null);
@@ -27,8 +27,10 @@ export default function DepartmentMembers() {
     return data.members;
   });
   const searchText = search.trim().toLowerCase();
+  const removalCount = (roster.data ?? []).filter(member => member.removalRequested).length;
   const members = (roster.data ?? []).filter(p => p.role === role &&
-    `${p.name} ${p.matricNumber}`.toLowerCase().includes(searchText));
+    `${p.name} ${p.matricNumber}`.toLowerCase().includes(searchText))
+    .sort((a, b) => Number(b.removalRequested) - Number(a.removalRequested));
 
   async function remove() {
     if (!selected || busy) return;
@@ -57,6 +59,9 @@ export default function DepartmentMembers() {
     />
     <QueryState phase={roster.phase} error={roster.error} onRetry={roster.retry}
       skeleton={<p role="status">Loading profiles…</p>} empty={<p>No profiles yet.</p>}>
+      {removalCount > 0 && role !== "student" && <Button type="button" variant="outline" className="mb-4" onClick={() => { setRole("student"); setSearch(""); }}>
+        Review student removal requests ({removalCount})
+      </Button>}
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="min-w-36 space-y-1">
           <Label htmlFor="member-role">Account type</Label>
@@ -76,6 +81,7 @@ export default function DepartmentMembers() {
           {members.map(member => <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
             <div className="min-w-0">
               <div className="break-words font-semibold">{normalizePersonName(member.name)}</div>
+              {member.removalRequested && <div className="text-sm">Removal requested by supervisor</div>}
               {member.matricNumber && <div className="text-sm text-muted-foreground">{member.matricNumber}</div>}
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => { setError(""); choose(member); }}>Remove Profile</Button>

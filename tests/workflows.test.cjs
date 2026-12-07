@@ -1126,6 +1126,42 @@ test("designated HOD removal is department-scoped, audited, and preserves projec
   }
 });
 
+test("roster removal requests are scoped, idempotent, and never remove the account", async () => {
+  const route = require("../app/api/projects/[projectId]/reassignment/route.ts");
+  const directory = require("../app/api/department/members/route.ts");
+  const remove = require("../app/api/department/members/[uid]/route.ts");
+  const previous = process.env.YCT_ROSTER_MANAGER_UIDS;
+  const send = studentId => route.POST(req({ intent: "request-removal", expectedStudentId: studentId }), params);
+  try {
+    process.env.YCT_ROSTER_MANAGER_UIDS = "trusted-hod";
+    user = student();
+    assert.equal((await send("lead")).status, 403);
+    user = { ...supervisor(), uid: "other-supervisor" };
+    assert.equal((await send("lead")).status, 403);
+    user = supervisor();
+    assert.equal((await send("partner")).status, 409);
+    assert.equal((await remove.DELETE(req({}), { params: { uid: "lead" } })).status, 403);
+    assert.deepEqual(await (await send("lead")).json(), { status: "removal-pending" });
+    assert.equal((await send("lead")).status, 200);
+    assert.equal(db.data.get("users/lead").deactivated, undefined);
+    assert.equal(db.data.get("projects/p").supervisorId, "sup");
+    assert.equal(db.data.get("projects/p").reassignmentRequestedBy, undefined);
+    assert.equal([...db.data.values()].filter(row => row.action === "profile_removal_requested").length, 1);
+
+    user = { uid: "trusted-hod", role: "hod", department: "Computer Science" };
+    let { members } = await (await directory.GET()).json();
+    assert.deepEqual(members.filter(member => member.removalRequested).map(member => member.id), ["lead"]);
+
+    db.data.set("users/incoming", { role: "supervisor", department: "Computer Science", displayName: "Incoming" });
+    assert.equal((await route.POST(req({ supervisorId: "incoming", expectedSupervisorId: "sup" }), params)).status, 200);
+    ({ members } = await (await directory.GET()).json());
+    assert.equal(members.some(member => member.removalRequested), false);
+  } finally {
+    if (previous === undefined) delete process.env.YCT_ROSTER_MANAGER_UIDS;
+    else process.env.YCT_ROSTER_MANAGER_UIDS = previous;
+  }
+});
+
 test("direct reassignment requires designated HOD and never selects a removed supervisor", async () => {
   const route = require("../app/api/projects/[projectId]/reassignment/route.ts");
   const before = process.env.YCT_ROSTER_MANAGER_UIDS;

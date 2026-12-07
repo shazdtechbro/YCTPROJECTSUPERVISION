@@ -28,6 +28,8 @@ export async function POST(req: NextRequest, { params }: Context) {
   if (!user || user.role === "student") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const input = await req.json().catch(() => null);
   const incoming = input?.supervisorId;
+  const removal = input?.intent === "request-removal";
+  if (removal && user.role !== "supervisor") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (user.role === "hod" && (typeof incoming !== "string" || !/^[\w-]{1,128}$/.test(incoming))) {
     return NextResponse.json({ error: "Choose a receiving supervisor." }, { status: 400 });
   }
@@ -40,6 +42,24 @@ export async function POST(req: NextRequest, { params }: Context) {
     if (project.status === "archived") return NextResponse.json({ error: "This project is archived." }, { status: 409 });
     if (user.role === "supervisor") {
       if (project.supervisorId !== user.uid) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (removal) {
+        if (!project.studentId || input?.expectedStudentId !== project.studentId) {
+          return NextResponse.json({ error: "The student changed. Refresh the roster and try again." }, { status: 409 });
+        }
+        if (project.rosterRemovalRequest?.supervisorId === user.uid && project.rosterRemovalRequest?.studentId === project.studentId) {
+          return NextResponse.json({ status: "removal-pending" });
+        }
+        const target = await tx.get(db.doc(`users/${project.studentId}`));
+        if (target.get("role") !== "student" || target.get("department") !== user.department || target.get("deactivated") === true) {
+          return NextResponse.json({ error: "Student profile unavailable." }, { status: 404 });
+        }
+        tx.set(ref, { rosterRemovalRequest: { supervisorId: user.uid, studentId: project.studentId } }, { merge: true });
+        tx.create(db.collection("department_roster_audit").doc(), {
+          actorId: user.uid, targetId: project.studentId, targetRole: "student", department: user.department,
+          projectId: params.projectId, action: "profile_removal_requested", createdAt: FieldValue.serverTimestamp(),
+        });
+        return NextResponse.json({ status: "removal-pending" });
+      }
       if (!project.reassignmentRequestedBy) {
         tx.set(ref, { reassignmentRequestedBy: user.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         tx.create(ref.collection("activity").doc(), { kind: "membership", title: "Supervisor reassignment requested", actorId: user.uid, createdAt: FieldValue.serverTimestamp() });
@@ -60,7 +80,7 @@ export async function POST(req: NextRequest, { params }: Context) {
     const memberIds = project.memberIds?.length ? project.memberIds : [project.studentId];
     const members = await Promise.all(memberIds.map(id => tx.get(db.doc(`users/${id}`))));
     const supervisorName = recipient.get("displayName") as string;
-    tx.set(ref, { supervisorId: incoming, supervisorName, reassignmentRequestedBy: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(ref, { supervisorId: incoming, supervisorName, reassignmentRequestedBy: null, rosterRemovalRequest: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     members.forEach((member, index) => {
       if (member.get("projectId") === params.projectId) tx.set(db.doc(`users/${memberIds[index]}`), { supervisorId: incoming }, { merge: true });
     });

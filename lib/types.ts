@@ -74,6 +74,7 @@ export interface ProjectDoc extends DocBase {
   lateRegistrationDecidedBy?: string;
   lateRegistrationDecidedAt?: Timestamp;
   reassignmentRequestedBy?: string | null;
+  rosterRemovalRequest?: { supervisorId: string; studentId: string } | null;
   title: string;
   topicStatus?: TopicStatus;
   topicDecisionNote?: string;
