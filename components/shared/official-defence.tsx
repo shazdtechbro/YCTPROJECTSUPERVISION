@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAsyncData } from "@/hooks/use-async-data";
-import { defenceInstant, expectedChapterProgress, type DefenceSchedule } from "@/lib/defence-schedule";
+import { defenceInstant, defenceStatusLabel, expectedChapterProgress, type DefenceSchedule } from "@/lib/defence-schedule";
 
 const dateFormat = new Intl.DateTimeFormat("en-NG", {
   dateStyle: "long",
@@ -47,7 +47,7 @@ export function OfficialDefence({
 
   const input = draft ?? schedule.data ?? { date: "", time: "" };
   const scheduled = schedule.data && defenceInstant(schedule.data);
-  const remaining = scheduled ? scheduled.getTime() - now.getTime() : 0;
+  const status = schedule.data ? defenceStatusLabel(schedule.data, now) : null;
   const expected = scheduled && startedAt !== undefined
     ? expectedChapterProgress(new Date(startedAt), scheduled, now)
     : null;
@@ -82,7 +82,7 @@ export function OfficialDefence({
         {scheduled && (
           <>
             <p className="font-semibold"><time dateTime={scheduled.toISOString()}>{dateFormat.format(scheduled)} WAT</time></p>
-            {!canEdit && <p>{remaining <= 0 ? "The scheduled defence time has passed." : remaining <= 86400000 ? "Less than 24 hours until defence." : `${Math.ceil(remaining / 86400000)} days until defence.`}</p>}
+            {status && <p role="status">{status}</p>}
             {!canEdit && expected !== null && actualProgress !== undefined && (
               <p>Chapter progress is <strong>{actualProgress}%</strong>. The suggested target by today is <strong>{expected}%</strong>, based on when you started and the official defence date.</p>
             )}

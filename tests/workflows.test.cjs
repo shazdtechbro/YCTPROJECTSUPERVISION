@@ -1340,3 +1340,19 @@ test("assigned supervisor can archive and restore a project without changing its
   assert.equal(titles.filter(title => title === "Project archived").length, 1);
   assert.equal(titles.filter(title => title === "Project restored").length, 1);
 });
+
+test("official defence status changes at the scheduled start and the next Lagos midnight", () => {
+  const { defenceStatusLabel } = require("../lib/defence-schedule.ts");
+  const schedule = { date: "2026-12-08", time: "08:30" };
+  const at = (utc) => defenceStatusLabel(schedule, new Date(utc));
+
+  assert.equal(at("2026-12-06T07:30:00Z"), "2 days until defence.");
+  assert.equal(at("2026-12-08T07:29:59.999Z"), "Less than 24 hours until defence.");
+  assert.equal(at("2026-12-08T07:30:00Z"), "Defence is currently ongoing.");
+  assert.equal(at("2026-12-08T22:59:59.999Z"), "Defence is currently ongoing.");
+  assert.equal(at("2026-12-08T23:00:00Z"), "Defence completed.");
+  assert.equal(at("2026-12-10T07:00:00Z"), "Defence completed.");
+  assert.equal(defenceStatusLabel(
+    { date: "2026-12-31", time: "23:45" }, new Date("2026-12-31T23:00:00Z"),
+  ), "Defence completed.");
+});
