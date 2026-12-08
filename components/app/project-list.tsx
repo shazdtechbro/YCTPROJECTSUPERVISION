@@ -13,13 +13,14 @@ import { currentStage } from "@/lib/project-stages";
 import type { ProjectDoc } from "@/lib/types";
 
 /** Project card with health, people, coloured progress and defence date. */
-export function ProjectCard({ p, href, showSupervisor = true, showStage = false }: { p: ProjectDoc; href: string; showSupervisor?: boolean; showStage?: boolean }) {
+export function ProjectCard({ p, href, showSupervisor = true, showStage = false, showCompletion = false }: { p: ProjectDoc; href: string; showSupervisor?: boolean; showStage?: boolean; showCompletion?: boolean }) {
   const stage = showStage ? currentStage(p) : null;
+  const complete = showCompletion && p.finalApproved === true;
   return (
     <Link href={href} className="lift block h-full rounded-[20px] border border-line bg-card p-5 shadow-card">
       <div className="flex items-start justify-between gap-3">
         <h3 className="line-clamp-2 font-semibold leading-snug text-primary underline decoration-primary/40 underline-offset-4">{p.title}</h3>
-        <StatusBadge status={p.milestoneStatus} />
+        <StatusBadge status={complete ? "complete" : p.milestoneStatus} />
       </div>
       {(p.lateRegistrationStatus || p.topicStatus) && <div className="mt-2 flex flex-wrap gap-2"><TopicStatusBadge status={p.topicStatus} /><LateRegistrationFlag status={p.lateRegistrationStatus} /></div>}
       <div className="mt-3 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
@@ -27,7 +28,7 @@ export function ProjectCard({ p, href, showSupervisor = true, showStage = false 
         <span className="truncate">{p.studentName}{showSupervisor && <span className="text-ink-3"> · {p.supervisorName}</span>}</span>
       </div>
       <div className="mt-5 flex items-center justify-between text-xs text-ink-3"><span>Progress</span><b className="tnum text-ink">{p.progressPct}%</b></div>
-      <div className="mt-1.5"><ProgressBar value={p.progressPct} tone={toneOf(p.milestoneStatus)} /></div>
+      <div className="mt-1.5"><ProgressBar value={p.progressPct} tone={toneOf(complete ? "on_track" : p.milestoneStatus)} /></div>
       <div className="mt-4 flex items-center justify-between text-xs text-ink-3">
         {stage && <span>{stage.label}{stage.deadline && ` · ${formatDate(stage.deadline)}`}</span>}
         <span>{formatRelativeTime(p.lastActivityAt)}</span>
@@ -36,10 +37,10 @@ export function ProjectCard({ p, href, showSupervisor = true, showStage = false 
   );
 }
 
-export function ProjectGrid({ items, hrefFor, showSupervisor, showStage, actions }: { items: ProjectDoc[]; hrefFor: (p: ProjectDoc) => string; showSupervisor?: boolean; showStage?: boolean; actions?: (p: ProjectDoc) => React.ReactNode }) {
+export function ProjectGrid({ items, hrefFor, showSupervisor, showStage, showCompletion, actions }: { items: ProjectDoc[]; hrefFor: (p: ProjectDoc) => string; showSupervisor?: boolean; showStage?: boolean; showCompletion?: boolean; actions?: (p: ProjectDoc) => React.ReactNode }) {
   return (
     <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {items.map((p) => <StaggerItem key={p.id} className="flex flex-col gap-2"><div className="flex-1"><ProjectCard p={p} href={hrefFor(p)} showSupervisor={showSupervisor} showStage={showStage} /></div>{actions?.(p)}</StaggerItem>)}
+      {items.map((p) => <StaggerItem key={p.id} className="flex flex-col gap-2"><div className="flex-1"><ProjectCard p={p} href={hrefFor(p)} showSupervisor={showSupervisor} showStage={showStage} showCompletion={showCompletion} /></div>{actions?.(p)}</StaggerItem>)}
     </Stagger>
   );
 }

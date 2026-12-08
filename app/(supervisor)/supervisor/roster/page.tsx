@@ -3,7 +3,7 @@
 import { Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/auth-context";
-import { getSupervisorProjectsPage } from "@/lib/firestore";
+import { getSupervisorRosterPage } from "@/lib/firestore";
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import { QueryState } from "@/components/shared/query-state";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -18,7 +18,7 @@ export default function SupervisorRoster() {
   const { user } = useAuth();
   const uid = user?.uid ?? "";
   const query = usePaginatedQuery(
-    (params) => getSupervisorProjectsPage(uid, "active", params),
+    (params) => getSupervisorRosterPage(uid, params),
     [uid]
   );
 
@@ -42,7 +42,7 @@ export default function SupervisorRoster() {
           />
         }
       >
-        <ProjectGrid items={query.items} hrefFor={(p) => `/supervisor/projects/${p.id}`} showSupervisor={false} actions={project => <Reassignment project={project} role="supervisor" onChanged={query.retry} />} />
+        <ProjectGrid items={query.items} hrefFor={(p) => `/supervisor/projects/${p.id}`} showSupervisor={false} showCompletion actions={project => <Reassignment project={project} role="supervisor" onChanged={query.retry} />} />
         {query.hasMore && (
           <div className="mt-3 flex justify-center">
             <Button

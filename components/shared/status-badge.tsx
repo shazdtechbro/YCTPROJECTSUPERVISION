@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { MilestoneStatus, ProjectStatus, SubmissionStatus, TicketStatus, TopicStatus } from "@/lib/types";
 
-type AnyStatus = MilestoneStatus | ProjectStatus | SubmissionStatus | TicketStatus;
+type AnyStatus = MilestoneStatus | ProjectStatus | SubmissionStatus | TicketStatus | "complete";
 
 const LABEL: Record<AnyStatus, string> = {
   on_track: "On track",
@@ -12,6 +12,7 @@ const LABEL: Record<AnyStatus, string> = {
   submitted: "Submitted",
   approved: "Approved",
   archived: "Archived",
+  complete: "Complete",
   pending_review: "Pending review",
   changes_requested: "Changes requested",
   open: "Open",
@@ -23,7 +24,7 @@ const LABEL: Record<AnyStatus, string> = {
 type Tone = "green" | "amber" | "red" | "ink" | "gray";
 const TONE_OF: Record<AnyStatus, Tone> = {
   not_started: "gray", on_track: "green", behind: "amber", stalled: "red",
-  active: "ink", submitted: "amber", approved: "green", archived: "gray",
+  active: "ink", submitted: "amber", approved: "green", archived: "gray", complete: "green",
   pending_review: "amber", changes_requested: "red",
   open: "ink", in_progress: "amber", blocked: "red", done: "gray",
 };

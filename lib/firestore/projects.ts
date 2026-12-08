@@ -70,6 +70,17 @@ export function getSupervisorProjectsPage(
   return withCurrentHealth(fetchPage(q, params));
 }
 
+/** Roster retains completed assignments while keeping archived projects out. */
+export function getSupervisorRosterPage(supervisorId: string, params?: PageParams): Promise<Page<ProjectDoc>> {
+  if (!supervisorId) return Promise.resolve({ items: [], hasMore: false, cursor: null });
+  return withCurrentHealth(fetchPage(query(
+    projectsCol(),
+    where("supervisorId", "==", supervisorId),
+    where("status", "in", ["active", "submitted", "approved"] satisfies ProjectStatus[]),
+    orderBy("lastActivityAt", "desc"),
+  ), params));
+}
+
 export function getAssignedProjectsPage(supervisorId: string, params: PageParams): Promise<Page<ProjectDoc>> {
   return withCurrentHealth(fetchPage(query(projectsCol(), where("supervisorId", "==", supervisorId)), params));
 }
