@@ -48,6 +48,9 @@ export default function StudentDashboardPage() {
     <div>
       <PageHeader title="Dashboard" />
       <MatricNumberSetup />
+      {project.data?.supervisorId === "" && <p role="status" className="mb-5 rounded-lg border bg-card p-4 text-sm font-medium">
+        You are currently unassigned to a supervisor. Please wait for departmental reassignment.
+      </p>}
       {project.phase === "empty" && profile.data?.lateRegistration && <section className="mb-5 space-y-1 rounded-lg border bg-card p-4">
         <h2 className="font-semibold">Late Registration</h2>
         <p className="text-sm">Pending Supervisor Approval</p>
@@ -114,7 +117,7 @@ function DashboardBody({ project }: { project: ProjectDoc }) {
       <Card>
         <CardHeader><CardTitle>Needs your attention</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
-          {project.topicStatus === "pending" ? (
+          {project.supervisorId === "" ? <p>Your work stays saved while the department assigns a supervisor.</p> : project.topicStatus === "pending" ? (
             <p><strong>Waiting for {project.supervisorName || "your supervisor"}.</strong> Upload your proposal while you wait. Chapter uploads open after approval.</p>
           ) : project.topicStatus === "declined" ? (
             <p><strong>Your topic needs changes.</strong> Open My project, read your supervisor’s feedback, and send a revised topic.</p>

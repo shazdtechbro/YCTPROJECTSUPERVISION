@@ -31,6 +31,7 @@ interface DashboardWork {
   attention: WorkProject[];
   registrations: WorkProject[];
   reassignments: WorkProject[];
+  unassignedProjects: WorkProject[];
   accountDeletions: { id: string; requestedAt: number | null }[];
   pending: PendingReview[];
   queueProjects: (WorkProject & {

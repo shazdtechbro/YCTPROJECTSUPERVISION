@@ -60,7 +60,7 @@ export default function DepartmentMembers() {
     <QueryState phase={roster.phase} error={roster.error} onRetry={roster.retry}
       skeleton={<p role="status">Loading profiles…</p>} empty={<p>No profiles yet.</p>}>
       {removalCount > 0 && role !== "student" && <Button type="button" variant="outline" className="mb-4" onClick={() => { setRole("student"); setSearch(""); }}>
-        Review student removal requests ({removalCount})
+        Review student account deletion requests ({removalCount})
       </Button>}
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="min-w-36 space-y-1">
@@ -81,7 +81,7 @@ export default function DepartmentMembers() {
           {members.map(member => <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
             <div className="min-w-0">
               <div className="break-words font-semibold">{normalizePersonName(member.name)}</div>
-              {member.removalRequested && <div className="text-sm">Removal requested by supervisor</div>}
+              {member.removalRequested && <div className="text-sm">Account deletion requested by student</div>}
               {member.matricNumber && <div className="text-sm text-muted-foreground">{member.matricNumber}</div>}
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => { setError(""); choose(member); }}>Remove Profile</Button>

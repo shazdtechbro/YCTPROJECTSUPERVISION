@@ -16,10 +16,9 @@ export function Reassignment({ project, role, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [requested, setRequested] = useState(false);
-  const [removalSent, setRemovalSent] = useState(false);
+  const [unassigned, setUnassigned] = useState(false);
   const reassignmentPending = Boolean(project.reassignmentRequestedBy) || requested;
-  const removalPending = removalSent || Boolean(project.rosterRemovalRequest && project.rosterRemovalRequest.studentId === project.studentId &&
-    project.rosterRemovalRequest.supervisorId === project.supervisorId);
+  const shared = project.memberIds?.some(id => id !== project.studentId);
   const url = `/api/projects/${project.id}/reassignment`;
   const staff = useAsyncData<{ id: string; name: string }[]>(async () => {
     if (role !== "hod" || project.status === "archived") return null;
@@ -37,36 +36,36 @@ export function Reassignment({ project, role, onChanged }: {
       const response = await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(confirm === "remove"
-          ? { intent: "request-removal", expectedStudentId: project.studentId }
+          ? { intent: "unassign", expectedStudentId: project.studentId }
           : { supervisorId: selected, expectedSupervisorId: project.supervisorId }),
       });
       if (!response.ok) throw new Error((await response.json()).error);
-      if (confirm === "remove") setRemovalSent(true);
+      if (confirm === "remove") setUnassigned(true);
       else setRequested(true);
       setConfirm(null);
       setSelected("");
       onChanged();
-    } catch (failure) { setError(failure instanceof Error ? failure.message : confirm === "remove" ? "Could not request removal." : "Could not save the reassignment."); }
+    } catch (failure) { setError(failure instanceof Error ? failure.message : confirm === "remove" ? "Could not remove the student from your list." : "Could not save the reassignment."); }
     finally { setBusy(false); }
   }
   if (role === "hod" && !project.reassignmentRequestedBy && staff.phase !== "ready") return null;
-  if (role === "supervisor" && project.status === "archived") return null;
+  if (role === "supervisor" && (project.status === "archived" || unassigned)) return null;
   return <section id="reassignment" className="scroll-mt-24 space-y-3 rounded-lg border bg-card p-4">
-    {role === "hod" && <h2 className="font-semibold">Reassign Project</h2>}
+    {role === "hod" && <h2 className="font-semibold">{project.supervisorId ? "Reassign Project" : "Assign Supervisor"}</h2>}
     {role === "supervisor" && <>
       {reassignmentPending && <p role="status" className="text-sm">Reassignment pending HOD approval.</p>}
-      {removalPending && <p role="status" className="text-sm">Student removal pending HOD review.</p>}
+      {shared && <p className="text-sm text-muted-foreground">For a shared project, request reassignment so the HOD can transfer the whole team.</p>}
     </>}
-    {role === "supervisor" && !confirm ? (!(reassignmentPending && removalPending) && <DropdownMenu>
+    {role === "supervisor" && !confirm ? (<DropdownMenu>
       <DropdownMenuTrigger asChild><Button type="button" variant="outline">Roster Actions</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem disabled={reassignmentPending} onSelect={() => { setError(""); setConfirm("reassign"); }}>Request reassignment</DropdownMenuItem>
-        <DropdownMenuItem disabled={removalPending || !project.studentId} onSelect={() => { setError(""); setConfirm("remove"); }}>Request student removal</DropdownMenuItem>
+        <DropdownMenuItem disabled={Boolean(shared) || !project.studentId} onSelect={() => { setError(""); setConfirm("remove"); }}>Remove from list</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>) :
       <form className="space-y-3" onSubmit={save}>
         {role === "supervisor" ? <p className="text-sm">{confirm === "remove"
-          ? "Ask the HOD to review removal of the student who leads this project. Their account and project stay unchanged unless the HOD approves."
+          ? "This removes the student from your roster. Their account, chapters and project history stay saved. The HOD can assign another supervisor."
           : "The HOD will choose a new supervisor. The student stays on your roster until the transfer and keeps their account and submissions."}</p> :
           <div className="space-y-1">
             <Label htmlFor={`receiving-${project.id}`}>Receiving supervisor</Label>
@@ -80,7 +79,7 @@ export function Reassignment({ project, role, onChanged }: {
           </div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button loading={busy} disabled={busy || (role === "hod" && (!selected || staff.phase !== "ready"))}>{role === "hod" ? "Confirm reassignment" : confirm === "remove" ? "Send removal request" : "Request reassignment"}</Button>
+          <Button loading={busy} disabled={busy || (role === "hod" && (!selected || staff.phase !== "ready"))}>{role === "hod" ? "Confirm reassignment" : confirm === "remove" ? "Remove from list" : "Request reassignment"}</Button>
           {role === "supervisor" && <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Cancel</Button>}
         </div>
       </form>}

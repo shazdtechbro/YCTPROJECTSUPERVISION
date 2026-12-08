@@ -63,9 +63,21 @@ export default function HodDashboard() {
 
       {Boolean((work.data?.registrations.length ?? 0) + (work.data?.unassigned.length ?? 0)) && <Link className="mt-4 inline-block font-medium text-primary underline" href="/hod/work?filter=registrations">Late registrations</Link>}
       {Boolean(work.data?.reassignments.length) && <p className="mt-3"><Link className="font-medium text-primary underline" href="/hod/work?filter=reassignments">Reassignment requests ({work.data?.reassignments.length})</Link></p>}
+      <details className="mt-3 rounded-lg border bg-card p-4" open={Boolean(work.data?.unassignedProjects?.length)}>
+        <summary className="cursor-pointer font-semibold">Unassigned{work.data ? ` (${work.data.unassignedProjects?.length ?? 0})` : ""}</summary>
+        <ul className="mt-2 space-y-2 text-sm">
+          {work.data?.unassignedProjects?.map(project => <li key={project.id}>
+            <Link className="font-medium text-primary underline" href={`/hod/projects/${project.id}#reassignment`}>
+              {project.student || "Student"} · {project.title}
+            </Link>
+          </li>)}
+          {work.phase === "ready" && !work.data?.unassignedProjects?.length && <li>No unassigned projects.</li>}
+          {work.error && <li><button type="button" className="underline" onClick={work.retry}>Retry loading unassigned projects</button></li>}
+        </ul>
+      </details>
       {Boolean(work.data?.accountDeletions.length) && <details className="mt-3 rounded-lg border bg-card p-4">
         <summary className="cursor-pointer font-semibold">Account deletion requests ({work.data?.accountDeletions.length})</summary>
-        <ul className="mt-2 space-y-1 text-sm">{work.data?.accountDeletions.map(request => <li key={request.id}>Student reference {request.id}</li>)}</ul>
+        <Link className="mt-2 inline-block text-sm text-primary underline" href="/hod/members">Review student requests in Manage Profiles</Link>
       </details>}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_340px]">
         <Reveal>

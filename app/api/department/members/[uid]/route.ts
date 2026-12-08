@@ -25,7 +25,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: { uid: str
       if (mustReassignBeforeRemoval(profile.role, projects.docs.map(project => project.get("status")))) return "assigned";
       tx.set(db.doc(`dashboard_stats/${target.id}`), { deactivated: true }, { merge: true });
     }
-    if (profile.role === "student" && await closeStudentProject(tx, db, snapshot, user.uid, user.department) === "shared") return "shared";
+    if (profile.role === "student") {
+      const deletionRequest = await tx.get(db.doc(`account_deletion_requests/${target.id}`));
+      if (await closeStudentProject(tx, db, snapshot, user.uid, user.department) === "shared") return "shared";
+      if (deletionRequest.exists) tx.update(deletionRequest.ref, { status: "resolved", resolvedAt: FieldValue.serverTimestamp() });
+    }
     tx.update(target, { deactivated: true, updatedAt: FieldValue.serverTimestamp() });
     tx.create(db.collection("department_roster_audit").doc(), {
       actorId: user.uid, targetId: target.id, targetRole: profile.role, department: user.department,

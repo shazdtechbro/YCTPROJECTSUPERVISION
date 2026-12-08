@@ -72,5 +72,6 @@ export async function GET() {
       }] : [];
     }) : [],
     pending, unassigned, accountDeletions,
+    unassignedProjects: user.role === "hod" ? projects.filter(project => project.supervisorId === "").map(row) : [],
   }, { headers: { "Cache-Control": "no-store" } });
 }

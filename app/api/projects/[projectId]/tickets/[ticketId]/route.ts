@@ -56,7 +56,7 @@ export async function PATCH(
     ...(wasOpen === nowDone ? { openTicketCount: FieldValue.increment(nowDone ? -1 : 1) } : {}),
   });
 
-  if (wasOpen && nowDone) {
+  if (project.supervisorId && wasOpen && nowDone) {
     batch.set(
       db.doc(`dashboard_stats/${project.supervisorId}`),
       {
@@ -65,7 +65,7 @@ export async function PATCH(
       },
       { merge: true }
     );
-  } else if (!wasOpen && !nowDone) {
+  } else if (project.supervisorId && !wasOpen && !nowDone) {
     batch.set(
       db.doc(`dashboard_stats/${project.supervisorId}`),
       { openTickets: FieldValue.increment(1) },

@@ -1126,36 +1126,47 @@ test("designated HOD removal is department-scoped, audited, and preserves projec
   }
 });
 
-test("roster removal requests are scoped, idempotent, and never remove the account", async () => {
+test("unassignment keeps work and account intact and lets only the designated HOD reassign", async () => {
   const route = require("../app/api/projects/[projectId]/reassignment/route.ts");
-  const directory = require("../app/api/department/members/route.ts");
+  const queue = require("../app/api/work-queue/route.ts");
   const remove = require("../app/api/department/members/[uid]/route.ts");
   const previous = process.env.YCT_ROSTER_MANAGER_UIDS;
-  const send = studentId => route.POST(req({ intent: "request-removal", expectedStudentId: studentId }), params);
+  const send = id => route.POST(req({ intent: "unassign", expectedStudentId: id }), params);
+  const reassign = id => route.POST(req({ supervisorId: id, expectedSupervisorId: "" }), params);
   try {
     process.env.YCT_ROSTER_MANAGER_UIDS = "trusted-hod";
+    db.data.set("users/lead", { ...db.data.get("users/lead"), projectId: "p", supervisorId: "sup" });
+    const chapter = { kind: "chapter", chapterNumber: 1, version: 1, status: "approved" };
+    db.data.set("projects/p/submissions/chapter1", chapter);
     user = student();
     assert.equal((await send("lead")).status, 403);
     user = { ...supervisor(), uid: "other-supervisor" };
     assert.equal((await send("lead")).status, 403);
     user = supervisor();
     assert.equal((await send("partner")).status, 409);
+    assert.equal((await send("lead")).status, 409, "do not detach students from shared projects");
     assert.equal((await remove.DELETE(req({}), { params: { uid: "lead" } })).status, 403);
-    assert.deepEqual(await (await send("lead")).json(), { status: "removal-pending" });
-    assert.equal((await send("lead")).status, 200);
+    db.data.set("projects/p", { ...db.data.get("projects/p"), memberIds: ["lead"] });
+    assert.deepEqual(await (await send("lead")).json(), { status: "unassigned" });
+    assert.equal((await send("lead")).status, 403, "repeat cannot remove or move anything");
     assert.equal(db.data.get("users/lead").deactivated, undefined);
-    assert.equal(db.data.get("projects/p").supervisorId, "sup");
-    assert.equal(db.data.get("projects/p").reassignmentRequestedBy, undefined);
-    assert.equal([...db.data.values()].filter(row => row.action === "profile_removal_requested").length, 1);
-
-    user = { uid: "trusted-hod", role: "hod", department: "Computer Science" };
-    let { members } = await (await directory.GET()).json();
-    assert.deepEqual(members.filter(member => member.removalRequested).map(member => member.id), ["lead"]);
+    assert.equal(db.data.get("users/lead").projectId, "p");
+    assert.equal(db.data.get("users/lead").supervisorId, "");
+    assert.equal(db.data.get("projects/p").supervisorId, "");
+    assert.deepEqual(db.data.get("projects/p/submissions/chapter1"), chapter);
+    assert.equal((await (await queue.GET()).json()).active.some(p => p.id === "p"), false);
+    assert.equal([...db.data.values()].filter(row => row.action === "supervisor_unassigned").length, 1);
 
     db.data.set("users/incoming", { role: "supervisor", department: "Computer Science", displayName: "Incoming" });
-    assert.equal((await route.POST(req({ supervisorId: "incoming", expectedSupervisorId: "sup" }), params)).status, 200);
-    ({ members } = await (await directory.GET()).json());
-    assert.equal(members.some(member => member.removalRequested), false);
+    user = { uid: "public-hod", role: "hod", department: "Computer Science" };
+    assert.equal((await reassign("incoming")).status, 409);
+    user = { uid: "trusted-hod", role: "hod", department: "Computer Science" };
+    assert.deepEqual((await (await queue.GET()).json()).unassignedProjects.map(row => row.id), ["p"]);
+    assert.equal((await route.GET(req({}), params)).status, 200);
+    assert.equal((await reassign("incoming")).status, 200);
+    assert.equal(db.data.get("users/lead").supervisorId, "incoming");
+    assert.deepEqual(db.data.get("projects/p/submissions/chapter1"), chapter);
+    assert.deepEqual((await (await queue.GET()).json()).unassignedProjects, []);
   } finally {
     if (previous === undefined) delete process.env.YCT_ROSTER_MANAGER_UIDS;
     else process.env.YCT_ROSTER_MANAGER_UIDS = previous;
@@ -1237,28 +1248,21 @@ test("HOD project removal is scoped, atomic and does not delete student profiles
   }
 });
 
-test("student self-close refuses a shared project then closes a sole-owned project after password confirmation", async () => {
+test("students can request account deletion but only the designated HOD can remove access", async () => {
   const route = require("../app/api/account/deletion/route.ts");
   const authTime = Math.floor(Date.now() / 1000);
   const decoded = { uid: "lead", role: "student", department: "Computer Science", auth_time: authTime };
   auth.verifySessionCookie = async () => decoded;
   auth.verifyIdToken = async () => decoded;
-  let disabled = false;
-  auth.updateUser = async (_, patch) => { disabled = patch.disabled; };
-  auth.revokeRefreshTokens = async () => {};
+  auth.updateUser = async () => assert.fail("student request must not disable account");
+  auth.revokeRefreshTokens = async () => assert.fail("student request must not revoke login");
   const close = () => route.POST({ cookies: { get: () => ({ value: "test-session" }) }, json: async () => ({ idToken: "test-token" }) });
   db.data.set("users/lead", { ...db.data.get("users/lead"), projectId: "p" });
-  assert.equal((await close()).status, 409);
-  assert.equal(disabled, false);
-  assert.equal(db.data.has("projects/p"), true);
-
-  db.data.set("projects/p", { ...db.data.get("projects/p"), memberIds: ["lead"] });
   assert.equal((await close()).status, 200);
-  assert.equal(disabled, true);
-  assert.equal(db.data.get("users/lead").deactivated, true);
-  assert.equal(db.data.get("users/lead").projectId, null);
-  assert.equal(db.data.has("projects/p"), false);
-  assert.equal(db.data.get("removed_projects/p").reason, "student_account_closed");
+  assert.equal((await close()).status, 200);
+  assert.equal(db.data.get("users/lead").deactivated, undefined);
+  assert.equal(db.data.get("users/lead").projectId, "p");
+  assert.equal(db.data.has("projects/p"), true);
   assert.equal(db.data.get("account_deletion_requests/lead").status, "pending");
 });
 

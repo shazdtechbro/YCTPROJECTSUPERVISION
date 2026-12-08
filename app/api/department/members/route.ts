@@ -12,16 +12,11 @@ export async function GET() {
   }
 
   const db = getAdminDb();
-  const [profiles, projects] = await Promise.all([
+  const [profiles, requests] = await Promise.all([
     db.collection("users").where("department", "==", user.department).get(),
-    db.collection("projects").where("department", "==", user.department).get(),
+    db.collection("account_deletion_requests").where("department", "==", user.department).get(),
   ]);
-  const requestedStudents = new Set(projects.docs.flatMap(project => {
-    const request = project.get("rosterRemovalRequest");
-    const studentId = project.get("studentId");
-    return project.get("status") !== "archived" && studentId && request?.studentId === studentId &&
-      request?.supervisorId === project.get("supervisorId") ? [studentId as string] : [];
-  }));
+  const requestedStudents = new Set(requests.docs.filter(request => request.get("status") === "pending").map(request => request.id));
   const members = profiles.docs.flatMap(doc => {
     const member = { uid: doc.id, role: doc.get("role"), department: doc.get("department") };
     if (!isRemovableProfile(user, member) || doc.get("deactivated") === true) return [];

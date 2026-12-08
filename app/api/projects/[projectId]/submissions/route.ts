@@ -264,7 +264,7 @@ export async function POST(
       actorName: user.name ?? "",
     });
 
-    if (before !== verdict.status) {
+    if (project.supervisorId && before !== verdict.status) {
       const delta =
         (verdict.status === "stalled" ? 1 : 0) -
         (before === "stalled" ? 1 : 0);

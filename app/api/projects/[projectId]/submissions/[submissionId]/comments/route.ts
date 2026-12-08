@@ -94,7 +94,7 @@ export async function POST(
     db.doc(`projects/${params.projectId}`),
     { lastActivityAt: FieldValue.serverTimestamp() },
   );
-  batch.set(
+  if (project.supervisorId) batch.set(
     db.doc(`dashboard_stats/${project.supervisorId}`),
     {
       lastActivityAt: FieldValue.serverTimestamp(),

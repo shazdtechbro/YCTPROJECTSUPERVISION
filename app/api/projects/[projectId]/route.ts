@@ -208,17 +208,19 @@ export async function PATCH(
         },
         { merge: true },
       );
-      const notice = db
-        .collection(`users/${project.supervisorId}/notifications`)
-        .doc();
-      batch.set(notice, {
-        kind: "project",
-        title: `Revised topic submitted: ${revisedTopic}`,
-        href: `/supervisor/projects/${params.projectId}`,
-        actorName: user.name ?? "Project lead",
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      if (project.supervisorId) {
+        const notice = db
+          .collection(`users/${project.supervisorId}/notifications`)
+          .doc();
+        batch.set(notice, {
+          kind: "project",
+          title: `Revised topic submitted: ${revisedTopic}`,
+          href: `/supervisor/projects/${params.projectId}`,
+          actorName: user.name ?? "Project lead",
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
       const event = db
         .collection(`projects/${params.projectId}/activity`)
         .doc();
@@ -434,17 +436,19 @@ export async function PATCH(
         },
         { merge: true },
       );
-      const notice = db
-        .collection(`users/${project.supervisorId}/notifications`)
-        .doc();
-      batch.set(notice, {
-        kind: "project",
-        title: `Extension requested for ${project.title}`,
-        href: `/supervisor/projects/${params.projectId}`,
-        actorName: user.name ?? "Project student",
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      if (project.supervisorId) {
+        const notice = db
+          .collection(`users/${project.supervisorId}/notifications`)
+          .doc();
+        batch.set(notice, {
+          kind: "project",
+          title: `Extension requested for ${project.title}`,
+          href: `/supervisor/projects/${params.projectId}`,
+          actorName: user.name ?? "Project student",
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
       const event = db
         .collection(`projects/${params.projectId}/activity`)
         .doc();
@@ -573,7 +577,7 @@ export async function PATCH(
       ...project,
       defenseDate: patch.defenseDate === null || typeof patch.defenseDate === "string" ? patch.defenseDate : project.defenseDate,
     });
-    if (before !== verdict.status) {
+    if (project.supervisorId && before !== verdict.status) {
       const delta =
         (verdict.status === "stalled" ? 1 : 0) -
         (before === "stalled" ? 1 : 0);

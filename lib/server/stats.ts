@@ -37,6 +37,7 @@ export function bumpStats(
   >,
   touchActivity = true
 ): void {
+  if (!supervisorId) return;
   const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
   for (const [k, v] of Object.entries(delta)) {
     if (v) patch[k] = FieldValue.increment(v);
